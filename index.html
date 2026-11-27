@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Hourly Tracker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky top bar (title, 24-hour day strip, date range, tabs) over a single
+   column of chart panels; panels pair up two-across on wide screens. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1b1f27;
+  --fg2: #4b5363;
+  --muted: #7a8293;
+  --line: #e2e5eb;
+  --grid: #eceef2;
+  --accent: #2a78d6;
+  --accent-soft: #e3eefb;
+  --danger: #c23b3b;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14161b; --surface: #1c1f26; --fg: #eceef2; --fg2: #b9bfcc; --muted: #868d9c;
+    --line: #2d313b; --grid: #262a33; --accent: #4d93e8; --accent-soft: #1f2e44; --danger: #e46a6a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14161b; --surface: #1c1f26; --fg: #eceef2; --fg2: #b9bfcc; --muted: #868d9c;
+  --line: #2d313b; --grid: #262a33; --accent: #4d93e8; --accent-soft: #1f2e44; --danger: #e46a6a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; line-height: 1.45; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; margin: 0; text-wrap: balance; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- Lock screen ---------- */
+#lock { min-height: 100vh; display: grid; place-items: center; padding-block: 24px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.lock-card { width: 100%; max-width: 380px; display: grid; gap: 18px; }
+.lock-card h1 { font-size: 28px; letter-spacing: -0.01em; }
+.lock-card p { margin: 0; color: var(--fg2); }
+.lock-strip { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; }
+.lock-strip span { height: 22px; border-radius: 3px; background: var(--line); animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { background: var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .lock-strip span { animation: none; } }
+form.lock-form { display: grid; gap: 10px; }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 12.5px; color: var(--fg2); font-weight: 500; }
+input[type=password], input[type=text], input[type=number], input[type=date], select {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; width: 100%; }
+input[type=number] { width: 90px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg2); cursor: pointer; }
+.btn { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+.btn:disabled { opacity: .6; cursor: progress; }
+.btn-ghost { background: transparent; color: var(--fg2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; cursor: pointer; font-size: 12.5px; }
+.btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+.error { color: var(--danger); font-size: 13px; min-height: 1.2em; }
+
+/* ---------- App shell ---------- */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top-inner { max-width: 1280px; margin: 0 auto; display: grid; gap: 10px; padding-block: 12px 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.top-row { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: baseline; gap: 10px; }
+.brand h1 { font-size: 19px; }
+.day-strip { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.day-strip .cells { display: grid; grid-template-columns: repeat(24, 9px); gap: 1.5px; }
+.day-strip .cells span { height: 14px; border-radius: 2px; }
+.range { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.range input[type=date] { width: auto; padding: 5px 8px; }
+.range select { width: auto; padding: 5px 8px; }
+nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+nav.tabs::-webkit-scrollbar { display: none; }
+nav.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px 9px; color: var(--fg2); cursor: pointer; white-space: nowrap; font-weight: 500; }
+nav.tabs button[aria-selected=true] { color: var(--fg); border-bottom-color: var(--accent); }
+
+main { max-width: 1280px; margin: 0 auto; padding-block: 18px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.view { display: grid; gap: 16px; }
+.grid2 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px 10px; min-width: 0; display: grid; gap: 10px; align-content: start; }
+.panel h2 { font-size: 15.5px; }
+.panel .sub { color: var(--muted); font-size: 12.5px; margin: -6px 0 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; }
+.controls .field { gap: 4px; }
+.chart { width: 100%; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--fg2); }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; box-shadow: 0 0 0 1px var(--surface), 0 0 0 2px var(--line); }
+.legend .n { color: var(--muted); }
+
+/* chips (multi-select) */
+.picker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; min-width: 0; }
+.picker input { border: 0; padding: 3px 4px; flex: 1 1 140px; min-width: 0; width: auto; background: transparent; }
+.picker input:focus { outline: none; }
+.chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--fg); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 12.5px; }
+.chip button { background: none; border: 0; cursor: pointer; color: var(--fg2); padding: 0 5px; border-radius: 50%; line-height: 1.2; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px 3px 7px; cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.toggle i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.toggle[aria-pressed=true] { color: var(--fg); border-color: var(--fg2); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { background: var(--surface); border: 0; padding: 6px 11px; cursor: pointer; color: var(--fg2); font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed=true] { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+
+/* every-hour canvas */
+.hours-wrap { position: relative; }
+.hours-wrap canvas { width: 100%; height: 220px; display: block; border-radius: 6px; }
+.hours-axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+
+/* network */
+#net-graph { height: 72vh; min-height: 460px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.subtabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.circles-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.circle-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 4px; min-width: 0; }
+.circle-card h3 { font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.circle-card h3 i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.circle-card p { margin: 2px 0 4px; font-size: 12px; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+.vis-tooltip { background: var(--surface) !important; color: var(--fg) !important; border: 1px solid var(--line) !important; border-radius: 8px !important; font-family: var(--font-body) !important; font-size: 12.5px !important; padding: 8px 10px !important; box-shadow: 0 6px 20px rgba(0,0,0,.15); max-width: 280px; white-space: normal !important; }
+footer { color: var(--muted); font-size: 12px; text-align: center; padding-block: 10px 24px; }
+@media (max-width: 600px) {
+  header.top { position: static; }
+  .range input[type=date] { flex: 1 1 120px; }
+  .day-strip { display: none; }
+  .panel { padding: 12px 10px 8px; }
+  #net-graph { height: 64vh; }
+}
+</style>
+
+<!-- Lock screen: the data file is encrypted; nothing is shown until it decrypts. -->
+<section id="lock">
+  <div class="lock-card">
+    <div class="lock-strip" aria-hidden="true"></div>
+    <div>
+      <h1>Hourly Tracker</h1>
+      <p>Every hour since 2023: people, places, time and pain. Enter the password to open.</p>
+    </div>
+    <form class="lock-form" id="lock-form" autocomplete="on">
+      <input type="text" name="username" value="hourly-tracker" autocomplete="username" hidden>
+      <div class="field">
+        <label for="pw">Password</label>
+        <input id="pw" type="password" autocomplete="current-password" required>
+      </div>
+      <label class="check"><input id="remember" type="checkbox"> Remember on this device</label>
+      <button class="btn" id="unlock" type="submit">Open</button>
+      <div class="error" id="lock-error" role="alert"></div>
+    </form>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-inner">
+      <div class="top-row">
+        <div class="brand"><h1>Hourly Tracker</h1><span class="muted small" id="updated"></span></div>
+        <div class="day-strip" id="day-strip" title=""></div>
+        <div class="range">
+          <select id="range-preset" aria-label="Date range preset"></select>
+          <input type="date" id="from" aria-label="From">
+          <span class="muted">to</span>
+          <input type="date" id="to" aria-label="To">
+        </div>
+      </div>
+      <nav class="tabs" role="tablist" id="tabs"></nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- People -->
+    <section class="view" data-view="people">
+      <div class="grid2">
+        <div class="panel">
+          <h2>Most-seen people</h2>
+          <p class="sub">Days you saw each person.</p>
+          <div class="controls"><div class="field"><label for="ppl-n">Show top</label><input id="ppl-n" type="number" value="15" min="1" max="100"></div></div>
+          <div class="chart" id="ppl-top"></div>
+        </div>
+        <div class="panel">
+          <h2>Days seen per month</h2>
+          <div class="field"><label>People</label><div class="picker" id="ppl-month-pick"></div></div>
+          <div class="chart" id="ppl-month"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Cumulative days seen</h2>
+        <div class="controls">
+          <div class="field"><label for="cum-n">Top people</label><input id="cum-n" type="number" value="12" min="1" max="40"></div>
+          <div class="field" style="flex:1 1 260px"><label>Leave out</label><div class="picker" id="cum-ex"></div></div>
+        </div>
+        <div class="chart" id="ppl-cum"></div>
+      </div>
+    </section>
+
+    <!-- Network -->
+    <section class="view" data-view="network" hidden>
+      <div class="panel">
+        <div class="controls">
+          <div class="field" style="flex:1 1 240px"><label>Leave out</label><div class="picker" id="net-ex"></div></div>
+          <div class="field"><label for="net-max">Max people</label><input id="net-max" type="number" value="100" min="10" max="400" step="10"></div>
+          <div class="field"><label for="net-min">Min days seen</label><input id="net-min" type="number" value="5" min="1"></div>
+          <div class="field"><label for="net-metric">Tie strength</label>
+            <select id="net-metric"><option value="cosine">Balanced (cosine)</option><option value="jaccard">Strict (Jaccard)</option><option value="shared">Shared days</option></select></div>
+          <div class="field"><label for="net-res">Circle detail <span class="mono" id="net-res-v">1.5</span></label><input id="net-res" type="range" min="0.5" max="3" step="0.25" value="1.5"></div>
+        </div>
+        <div class="subtabs" id="net-subtabs"></div>
+      </div>
+
+      <div class="panel" data-sub="graph">
+        <div class="controls">
+          <div class="field"><label for="net-color">Color people by</label>
+            <select id="net-color"><option value="circle">Social circle</option><option value="location">Where I usually see them</option><option value="first">When I first saw them</option><option value="last">When I last saw them</option></select></div>
+          <div class="field"><label for="net-k">Ties per person <span class="mono" id="net-k-v">3</span></label><input id="net-k" type="range" min="1" max="10" value="3"></div>
+          <div class="field"><label for="net-find">Find a person</label><select id="net-find"></select></div>
+          <label class="check"><input id="net-labels" type="checkbox"> Label everyone</label>
+        </div>
+        <div class="legend" id="net-legend"></div>
+        <div id="net-graph"></div>
+        <p class="sub" style="margin:0">Dot size is days seen. People you often see on the same day are pulled together. Tap or hover a person for details; pinch or scroll to zoom.</p>
+      </div>
+
+      <div class="panel" data-sub="matrix" hidden>
+        <h2>Who's seen with whom</h2>
+        <p class="sub">Each cell is how strongly two people go together. People are grouped by circle, so circles show up as outlined blocks.</p>
+        <div class="controls"><div class="field"><label for="mat-n">People shown</label><input id="mat-n" type="number" value="60" min="10" max="150" step="10"></div></div>
+        <div class="table-wrap"><div class="chart" id="net-matrix"></div></div>
+      </div>
+
+      <div class="panel" data-sub="time" hidden>
+        <h2>Circles over time</h2>
+        <p class="sub">Days each month when you saw at least one person from each circle.</p>
+        <div class="circles-grid" id="circles-grid"></div>
+      </div>
+
+      <div class="panel" data-sub="comp" hidden>
+        <h2>Companions</h2>
+        <div class="controls">
+          <div class="field" style="flex:1 1 240px"><label for="comp-person">Person</label><select id="comp-person"></select></div>
+          <div class="field"><label for="comp-n">Show top</label><input id="comp-n" type="number" value="20" min="5" max="60"></div>
+        </div>
+        <p class="small" id="comp-summary" style="margin:0"></p>
+        <div class="chart" id="net-comp"></div>
+      </div>
+    </section>
+
+    <!-- Locations -->
+    <section class="view" data-view="locations" hidden>
+      <div class="panel">
+        <div class="controls">
+          <label class="check"><input id="loc-merge" type="checkbox" checked> Merge "City, ST" into "City"</label>
+          <div class="field"><label for="loc-n">Top locations</label><input id="loc-n" type="number" value="10" min="1" max="60"></div>
+          <div class="field"><label for="loc-min">Group places with fewer days than</label><input id="loc-min" type="number" value="5" min="1"></div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><h2>Days in each location</h2><div class="chart" id="loc-top"></div></div>
+        <div class="panel"><h2>Where I was each month</h2><div class="chart" id="loc-month"></div></div>
+      </div>
+    </section>
+
+    <!-- Hours -->
+    <section class="view" data-view="hours" hidden>
+      <div class="panel">
+        <h2>Every hour</h2>
+        <p class="sub">One column per day, midnight at the top. Hover to see the day and hour.</p>
+        <div class="hours-wrap"><canvas id="every-hour" height="220"></canvas></div>
+        <div class="hours-axis" id="every-axis"></div>
+        <div class="legend" id="cat-legend"></div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><h2>Total hours by category</h2><div class="chart" id="hrs-total"></div></div>
+        <div class="panel">
+          <h2>Average day</h2>
+          <div class="controls">
+            <div class="field"><label for="avg-split">Split by</label>
+              <select id="avg-split"><option value="dt">Day type</option><option value="dt2">Day type L2 (2026)</option><option value="per">Period (2025)</option><option value="year">Year</option><option value="wd">Weekday</option><option value="all">All days</option></select></div>
+          </div>
+          <div class="chart" id="hrs-avg"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Hours per day over time</h2>
+        <div class="controls">
+          <div class="seg" id="ts-unit"><button data-v="day">Day</button><button data-v="week" aria-pressed="true">Week</button><button data-v="month">Month</button></div>
+          <div class="seg" id="ts-type"><button data-v="line" aria-pressed="true">Lines</button><button data-v="bar">Stacked</button></div>
+          <div class="toggles" id="ts-presets"></div>
+        </div>
+        <div class="toggles" id="ts-cats"></div>
+        <div class="chart" id="hrs-ts"></div>
+      </div>
+    </section>
+
+    <!-- Pain -->
+    <section class="view" data-view="pain" hidden>
+      <div class="panel">
+        <div class="controls"><div class="seg" id="pain-unit"><button data-v="month" aria-pressed="true">Month</button><button data-v="week">Week</button></div></div>
+      </div>
+      <div class="panel"><h2>Share of days at each pain level</h2><div class="chart" id="pain-share"></div></div>
+      <div class="panel"><h2>Average pain level</h2><div class="chart" id="pain-avg"></div></div>
+    </section>
+  </main>
+  <footer>Snapshot from <span id="foot-date"></span>. Comments are not included.</footer>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
+<script>
+(() => {
+"use strict";
+
+// ---------------------------------------------------------------- crypto
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const toB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const KEY_STORE = "hourly-tracker-key";
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+let encrypted = null;
+async function loadEncrypted() {
+  if (!encrypted) {
+    const r = await fetch("data.enc.json", { cache: "no-store" });
+    if (!r.ok) throw new Error("The data file is missing.");
+    encrypted = await r.json();
+  }
+  return encrypted;
+}
+async function deriveKey(password, enc) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(enc.salt), iterations: enc.iter },
+    base, { name: "AES-GCM", length: 256 }, true, ["decrypt"]);
+}
+async function decrypt(key, enc) {
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(enc.iv) }, key, b64(enc.ct));
+  let bytes = new Uint8Array(plain);
+  if (enc.gz) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+const lockStrip = document.querySelector(".lock-strip");
+for (let i = 0; i < 24; i++) { const s = document.createElement("span"); s.style.animationDelay = (i * 0.08) + "s"; lockStrip.appendChild(s); }
+
+async function tryRemembered() {
+  const saved = store.get(KEY_STORE);
+  if (!saved) return false;
+  try {
+    const enc = await loadEncrypted();
+    const { salt, key } = JSON.parse(saved);
+    if (salt !== enc.salt) { store.del(KEY_STORE); return false; }
+    const k = await crypto.subtle.importKey("raw", b64(key), "AES-GCM", false, ["decrypt"]);
+    start(await decrypt(k, enc));
+    return true;
+  } catch { store.del(KEY_STORE); return false; }
+}
+
+document.getElementById("lock-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = document.getElementById("unlock"), err = document.getElementById("lock-error");
+  btn.disabled = true; btn.textContent = "Opening..."; err.textContent = "";
+  try {
+    const enc = await loadEncrypted();
+    const key = await deriveKey(document.getElementById("pw").value, enc);
+    let data;
+    try { data = await decrypt(key, enc); }
+    catch { throw new Error("That password didn't work. Check it and try again."); }
+    if (document.getElementById("remember").checked) {
+      const raw = await crypto.subtle.exportKey("raw", key);
+      store.set(KEY_STORE, JSON.stringify({ salt: enc.salt, key: toB64(raw) }));
+    }
+    start(data);
+  } catch (ex) {
+    err.textContent = ex.message || String(ex);
+    btn.disabled = false; btn.textContent = "Open";
+  }
+});
+tryRemembered();
+
+// ---------------------------------------------------------------- helpers
+const $ = id => document.getElementById(id);
+const DAY = 864e5;
+const t = s => Date.parse(s + "T00:00:00Z");
+const iso = ms => new Date(ms).toISOString().slice(0, 10);
+const monthKey = s => s.slice(0, 7) + "-01";
+const weekKey = s => { const ms = t(s); return iso(ms - new Date(ms).getUTCDay() * DAY); };
+const fmtMonth = s => new Date(t(s)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+const fmtDay = s => new Date(t(s)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const normLoc = s => s.replace(/,\s*[A-Z]{2}$/, "");
+const countBy = (arr, f) => { const m = new Map(); for (const x of arr) { const k = f(x); if (k == null) continue; m.set(k, (m.get(k) || 0) + 1); } return m; };
+const sortedEntries = m => [...m.entries()].sort((a, b) => b[1] - a[1]);
+function monthsBetween(a, b) { const out = []; let y = +a.slice(0, 4), m = +a.slice(5, 7); const ey = +b.slice(0, 4), em = +b.slice(5, 7); while (y < ey || (y === ey && m <= em)) { out.push(`${y}-${String(m).padStart(2, "0")}-01`); if (++m > 12) { m = 1; y++; } } return out; }
+function periodsBetween(a, b, unit) {
+  if (unit === "month") return monthsBetween(a, b);
+  const step = unit === "week" ? 7 : 1; const out = [];
+  for (let ms = t(unit === "week" ? weekKey(a) : a); ms <= t(b); ms += step * DAY) out.push(iso(ms));
+  return out;
+}
+const periodKey = (s, unit) => unit === "month" ? monthKey(s) : unit === "week" ? weekKey(s) : s;
+
+// Fixed-order categorical palette (validated set) + extras for long lists.
+const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+const PALETTE_DARK = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"];
+const EXTRA = ["#8c564b", "#17becf", "#bcbd22", "#9a7fd1"];
+const OTHER = "#a3a7b0";
+const SEQ = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"];
+const isDark = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");
+const pal = () => isDark() ? PALETTE_DARK : PALETTE;
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function deepMerge(a, b) {
+  for (const k in b) {
+    if (b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) && a[k] && typeof a[k] === "object") deepMerge(a[k], b[k]);
+    else a[k] = b[k];
+  }
+  return a;
+}
+function baseLayout() {
+  const grid = css("--grid"), fg2 = css("--fg2");
+  return {
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: "Inter, system-ui, sans-serif", color: fg2, size: 12 },
+    margin: { l: 48, r: 10, t: 6, b: 36 },
+    xaxis: { gridcolor: grid, zerolinecolor: grid, linecolor: css("--line"), automargin: true },
+    yaxis: { gridcolor: grid, zerolinecolor: grid, automargin: true },
+    hoverlabel: { bgcolor: css("--surface"), bordercolor: css("--line"), font: { color: css("--fg"), family: "Inter, sans-serif" } },
+    legend: { orientation: "h", y: -0.18, x: 0, font: { size: 11.5 } },
+    hovermode: "closest", bargap: 0.25,
+  };
+}
+const narrow = () => window.innerWidth < 600;
+function plot(id, traces, layout = {}, height) {
+  const el = $(id);
+  const l = deepMerge(baseLayout(), layout);
+  if (height) l.height = height;
+  Plotly.react(el, traces, l, { displayModeBar: false, responsive: true });
+}
+function empty(id, msg) {
+  const el = $(id); Plotly.purge(el);
+  el.innerHTML = `<p class="muted small" style="padding:24px 0;margin:0">${esc(msg)}</p>`;
+}
+function clearEmpty(id) { const el = $(id); if (el.querySelector("p.muted") && !el.classList.contains("js-plotly-plot")) el.innerHTML = ""; }
+
+// Multi-select chip picker.
+function makePicker(id, { options, selected = [], placeholder = "Add a person...", onChange }) {
+  const el = $(id); let sel = [...selected];
+  const listId = id + "-list";
+  function render() {
+    el.innerHTML = "";
+    for (const name of sel) {
+      const c = document.createElement("span"); c.className = "chip"; c.textContent = name;
+      const x = document.createElement("button"); x.type = "button"; x.setAttribute("aria-label", "Remove " + name); x.textContent = "×";
+      x.onclick = () => { sel = sel.filter(s => s !== name); render(); onChange(sel); };
+      c.appendChild(x); el.appendChild(c);
+    }
+    const inp = document.createElement("input"); inp.type = "text"; inp.placeholder = placeholder; inp.setAttribute("list", listId);
+    inp.setAttribute("aria-label", placeholder);
+    const dl = document.createElement("datalist"); dl.id = listId;
+    for (const o of options()) if (!sel.includes(o)) { const op = document.createElement("option"); op.value = o; dl.appendChild(op); }
+    const commit = () => { const v = inp.value.trim(); const match = options().find(o => o.toLowerCase() === v.toLowerCase()); if (match && !sel.includes(match)) { sel.push(match); render(); onChange(sel); el.querySelector("input").focus(); } };
+    inp.addEventListener("change", commit);
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); commit(); } });
+    el.appendChild(inp); el.appendChild(dl);
+  }
+  render();
+  return { get: () => sel, set: v => { sel = [...v]; render(); }, refresh: render };
+}
+function segValue(id) { return $(id).querySelector("[aria-pressed=true]").dataset.v; }
+function bindSeg(id, onChange) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    for (const x of $(id).querySelectorAll("button")) x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    onChange(b.dataset.v);
+  });
+}
+
+// ---------------------------------------------------------------- state
+let D;                 // decoded data
+const S = { from: null, to: null, tab: "people", sub: "graph" };
+let days = [];         // days in range
+
+function start(raw) {
+  if (D) return;
+  $("lock").hidden = true; $("app").hidden = false;
+  const cats = raw.categories;
+  D = {
+    cats, catNames: cats.map(c => c.name), catColor: Object.fromEntries(cats.map(c => [c.name, c.color])),
+    people: raw.people,
+    days: raw.days.map(r => ({ date: r[0], year: +r[0].slice(0, 4), loc: r[1], dt: r[2], dt2: r[3], per: r[4], pain: r[5], h: r[6], p: r[7] })),
+    generated: raw.generated,
+    settings: raw.settings,
+  };
+  D.tracked = D.days.filter(d => d.h.some(x => x >= 0));
+  const first = D.tracked[0].date, last = D.tracked[D.tracked.length - 1].date;
+  S.min = first; S.max = last; S.from = first; S.to = last;
+  days = D.days.filter(d => d.date >= S.from && d.date <= S.to);
+  $("updated").textContent = "through " + fmtDay(last);
+  $("foot-date").textContent = raw.generated;
+  setupRange(); setupTabs(); setupDayStrip(); setupControls();
+  applyRange();
+}
+
+function setupRange() {
+  const years = [...new Set(D.tracked.map(d => d.year))];
+  const opts = [["all", "All time"], ["12m", "Last 12 months"], ["90d", "Last 90 days"], ...years.slice().reverse().map(y => [String(y), String(y)]), ["custom", "Custom"]];
+  $("range-preset").innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  for (const id of ["from", "to"]) { $(id).min = S.min; $(id).max = S.max; }
+  $("range-preset").addEventListener("change", e => {
+    const v = e.target.value;
+    if (v === "all") { S.from = S.min; S.to = S.max; }
+    else if (v === "12m") { S.to = S.max; S.from = iso(Math.max(t(S.min), t(S.max) - 364 * DAY)); }
+    else if (v === "90d") { S.to = S.max; S.from = iso(Math.max(t(S.min), t(S.max) - 89 * DAY)); }
+    else if (/^\d{4}$/.test(v)) { S.from = v > S.min ? `${v}-01-01` : S.min; S.from = S.from < S.min ? S.min : S.from; S.to = `${v}-12-31` < S.max ? `${v}-12-31` : S.max; }
+    else return;
+    applyRange();
+  });
+  for (const id of ["from", "to"]) $(id).addEventListener("change", () => {
+    const a = $("from").value || S.min, b = $("to").value || S.max;
+    S.from = a < b ? a : b; S.to = a < b ? b : a; $("range-preset").value = "custom"; applyRange();
+  });
+}
+function applyRange() {
+  $("from").value = S.from; $("to").value = S.to;
+  days = D.days.filter(d => d.date >= S.from && d.date <= S.to);
+  invalidate(); render();
+}
+
+const TABS = [["people", "People"], ["network", "Network"], ["locations", "Locations"], ["hours", "Hours"], ["pain", "Pain"]];
+const SUBS = [["graph", "Network graph"], ["matrix", "Who's seen with whom"], ["time", "Circles over time"], ["comp", "Companions"]];
+function setupTabs() {
+  const valid = TABS.map(x => x[0]);
+  const fromHash = location.hash.slice(1);
+  if (valid.includes(fromHash)) S.tab = fromHash;
+  $("tabs").innerHTML = TABS.map(([v, l]) => `<button role="tab" data-v="${v}" aria-selected="${v === S.tab}">${l}</button>`).join("");
+  $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showTab(b.dataset.v); });
+  window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (valid.includes(h) && h !== S.tab) showTab(h); });
+  $("net-subtabs").innerHTML = SUBS.map(([v, l]) => `<button class="btn-ghost" data-v="${v}" aria-pressed="${v === S.sub}">${l}</button>`).join("");
+  $("net-subtabs").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    S.sub = b.dataset.v;
+    for (const x of $("net-subtabs").querySelectorAll("button")) x.setAttribute("aria-pressed", x === b);
+    for (const p of document.querySelectorAll("[data-sub]")) p.hidden = p.dataset.sub !== S.sub;
+    render();
+  });
+  for (const p of document.querySelectorAll("[data-view]")) p.hidden = p.dataset.view !== S.tab;
+}
+function showTab(v) {
+  S.tab = v;
+  for (const b of $("tabs").querySelectorAll("button")) b.setAttribute("aria-selected", b.dataset.v === v);
+  for (const p of document.querySelectorAll("[data-view]")) p.hidden = p.dataset.view !== v;
+  if (location.hash.slice(1) !== v) history.replaceState(null, "", "#" + v);
+  render();
+}
+
+function setupDayStrip() {
+  const full = [...D.tracked].reverse().find(d => d.h.every(x => x >= 0)) || D.tracked[D.tracked.length - 1];
+  const el = $("day-strip");
+  el.innerHTML = `<span class="muted small">${new Date(t(full.date)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</span><div class="cells"></div>`;
+  const cells = el.querySelector(".cells");
+  full.h.forEach((c, hr) => {
+    const s = document.createElement("span");
+    s.style.background = c >= 0 ? D.cats[c].color : "var(--line)";
+    s.title = `${hourLabel(hr)}: ${c >= 0 ? D.cats[c].name : "-"}`;
+    cells.appendChild(s);
+  });
+  el.title = "Last full day, one square per hour";
+}
+// Black or white text, whichever reads better on a given fill.
+function inkOn(hex) { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#111" : "#fff"; }
+const hourLabel = h => (h % 12 || 12) + (h < 12 ? " AM" : " PM");
+
+// ---------------------------------------------------------------- render loop
+let dirty = {};
+function invalidate() { dirty = {}; netCache = null; }
+function render() {
+  const key = S.tab + (S.tab === "network" ? ":" + S.sub : "");
+  if (dirty[key]) return;
+  dirty[key] = true;
+  requestAnimationFrame(() => {
+    try { ({ people: renderPeople, network: renderNetwork, locations: renderLocations, hours: renderHours, pain: renderPain })[S.tab](); }
+    catch (e) { console.error(e); }
+  });
+}
+function rerender() { delete dirty[S.tab + (S.tab === "network" ? ":" + S.sub : "")]; render(); }
+
+let pickers = {};
+function peopleCounts() { const m = new Map(); for (const d of days) for (const p of d.p) m.set(p, (m.get(p) || 0) + 1); return m; }
+function topNames(n, exclude = []) { return sortedEntries(peopleCounts()).map(([i]) => D.people[i]).filter(x => !exclude.includes(x)).slice(0, n); }
+
+function setupControls() {
+  const allPeople = () => D.people;
+  // Defaults live inside the encrypted data so the public page code holds no names.
+  const cfg = D.settings || {};
+  const tess = (cfg.exclude || []).filter(n => D.people.includes(n));
+  pickers.month = makePicker("ppl-month-pick", { options: allPeople, selected: topNames(5), onChange: rerender });
+  pickers.cumEx = makePicker("cum-ex", { options: allPeople, selected: tess, onChange: rerender });
+  pickers.netEx = makePicker("net-ex", { options: allPeople, selected: tess, onChange: () => { netCache = null; dirty = {}; render(); } });
+  for (const id of ["ppl-n", "cum-n", "loc-n", "loc-min", "loc-merge", "avg-split", "mat-n", "comp-n", "net-color", "net-labels"]) $(id).addEventListener("change", rerender);
+  for (const id of ["net-max", "net-min", "net-metric"]) $(id).addEventListener("change", () => { netCache = null; dirty = {}; render(); });
+  $("net-res").addEventListener("input", () => { $("net-res-v").textContent = $("net-res").value; });
+  $("net-res").addEventListener("change", () => { netCache = null; dirty = {}; render(); });
+  $("net-k").addEventListener("input", () => { $("net-k-v").textContent = $("net-k").value; });
+  $("net-k").addEventListener("change", rerender);
+  $("comp-person").addEventListener("change", rerender);
+  bindSeg("ts-unit", rerender); bindSeg("ts-type", rerender); bindSeg("pain-unit", rerender);
+
+  // Category toggles + presets for the over-time chart.
+  const defaults = cfg.categories || D.catNames.slice(0, 6);
+  S.tsCats = new Set(defaults.filter(c => D.catNames.includes(c)));
+  const presets = cfg.presets || {};
+  $("ts-presets").innerHTML = Object.keys(presets).map(k => `<button class="btn-ghost" data-p="${esc(k)}">${esc(k)}</button>`).join("");
+  $("ts-presets").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.tsCats = new Set(presets[b.dataset.p].filter(c => D.catNames.includes(c))); drawCatToggles(); rerender(); });
+  function drawCatToggles() {
+    $("ts-cats").innerHTML = D.cats.filter(c => !c.name.startsWith("Unknown")).map(c =>
+      `<button class="toggle" data-c="${esc(c.name)}" aria-pressed="${S.tsCats.has(c.name)}"><i style="background:${c.color}"></i>${esc(c.name)}</button>`).join("");
+  }
+  drawCatToggles();
+  $("ts-cats").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const c = b.dataset.c; S.tsCats.has(c) ? S.tsCats.delete(c) : S.tsCats.add(c); b.setAttribute("aria-pressed", S.tsCats.has(c)); rerender(); });
+
+  $("cat-legend").innerHTML = D.cats.filter(c => !c.name.startsWith("Unknown")).map(c => `<span><i style="background:${c.color}"></i>${esc(c.name)}</span>`).join("");
+
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { dirty = {}; render(); });
+  new MutationObserver(() => { dirty = {}; render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (S.tab === "hours") drawEveryHour(); }, 150); });
+}
+
+// ---------------------------------------------------------------- People
+function renderPeople() {
+  const counts = peopleCounts();
+  const n = Math.max(1, +$("ppl-n").value || 15);
+  const top = sortedEntries(counts).slice(0, n).reverse();
+  if (!top.length) empty("ppl-top", "No one was logged in this date range.");
+  else { clearEmpty("ppl-top"); plot("ppl-top", [{ type: "bar", orientation: "h", x: top.map(e => e[1]), y: top.map(e => D.people[e[0]]),
+    marker: { color: pal()[0] }, hovertemplate: "%{y}: %{x} days<extra></extra>" }], { showlegend: false, xaxis: { title: { text: "Days seen" } }, margin: { l: 10 } }, 90 + top.length * 22); }
+
+  // per month
+  const sel = pickers.month.get();
+  const months = monthsBetween(monthKey(S.from), monthKey(S.to));
+  if (!sel.length) empty("ppl-month", "Add people above to compare them.");
+  else {
+    clearEmpty("ppl-month");
+    const idx = new Map(sel.map(s => [D.people.indexOf(s), s]));
+    const tally = new Map(sel.map(s => [s, new Map()]));
+    for (const d of days) for (const p of d.p) if (idx.has(p)) { const m = tally.get(idx.get(p)); const k = monthKey(d.date); m.set(k, (m.get(k) || 0) + 1); }
+    const P = pal();
+    plot("ppl-month", sel.map((s, i) => ({ type: "scatter", mode: "lines+markers", name: s, x: months, y: months.map(m => tally.get(s).get(m) || 0),
+      line: { width: 2, color: P[i % P.length] }, marker: { size: 5 }, hovertemplate: `${esc(s)}<br>%{x|%b %Y}: %{y} days<extra></extra>` })),
+      { yaxis: { title: { text: "Days" }, rangemode: "tozero" } }, 380);
+  }
+
+  // cumulative
+  const ex = pickers.cumEx.get();
+  const cumTop = topNames(Math.max(1, +$("cum-n").value || 12), ex);
+  if (!cumTop.length) return empty("ppl-cum", "No one to show in this range.");
+  clearEmpty("ppl-cum");
+  const series = new Map(cumTop.map(s => [D.people.indexOf(s), { x: [], y: [] }]));
+  for (const d of days) for (const p of d.p) { const s = series.get(p); if (s) { s.x.push(d.date); s.y.push(s.y.length + 1); } }
+  const P = pal();
+  plot("ppl-cum", cumTop.map((name, i) => { const s = series.get(D.people.indexOf(name)); return { type: "scatter", mode: "lines", line: { shape: "hv", width: 2, color: i < P.length ? P[i] : EXTRA[(i - P.length) % EXTRA.length] },
+    name, x: s.x, y: s.y, hovertemplate: `${esc(name)}<br>%{x|%b %d, %Y}: %{y} days<extra></extra>` }; }),
+    { yaxis: { title: { text: "Cumulative days" } } }, narrow() ? 460 : 480);
+}
+
+// ---------------------------------------------------------------- Locations
+function renderLocations() {
+  const merge = $("loc-merge").checked;
+  const L = days.filter(d => d.loc).map(d => ({ date: d.date, loc: merge ? normLoc(d.loc) : d.loc }));
+  if (!L.length) { empty("loc-top", "No locations in this range."); return empty("loc-month", "No locations in this range."); }
+  clearEmpty("loc-top"); clearEmpty("loc-month");
+  const totals = sortedEntries(countBy(L, x => x.loc));
+  const top = totals.slice(0, Math.max(1, +$("loc-n").value || 10)).reverse();
+  plot("loc-top", [{ type: "bar", orientation: "h", x: top.map(e => e[1]), y: top.map(e => e[0]), marker: { color: pal()[0] },
+    hovertemplate: "%{y}: %{x} days<extra></extra>" }], { showlegend: false, xaxis: { title: { text: "Days" } }, margin: { l: 10 } }, 90 + top.length * 24);
+
+  const minDays = Math.max(1, +$("loc-min").value || 5);
+  const colors = [...pal(), ...EXTRA];
+  const named = totals.filter(e => e[1] >= minDays).slice(0, colors.length).map(e => e[0]);
+  const other = `Other places`;
+  const months = monthsBetween(monthKey(S.from), monthKey(S.to));
+  const groups = [...named, other];
+  const tally = new Map(groups.map(g => [g, new Map()]));
+  for (const x of L) { const g = named.includes(x.loc) ? x.loc : other; const m = tally.get(g); const k = monthKey(x.date); m.set(k, (m.get(k) || 0) + 1); }
+  plot("loc-month", groups.filter(g => tally.get(g).size).map((g, i) => ({ type: "bar", name: g, x: months, y: months.map(m => tally.get(g).get(m) || 0),
+    marker: { color: g === other ? OTHER : colors[i], line: { color: css("--surface"), width: 0.5 } }, hovertemplate: `${esc(g)}<br>%{x|%b %Y}: %{y} days<extra></extra>` })),
+    { barmode: "stack", bargap: 0.12, yaxis: { title: { text: "Days" } } }, narrow() ? 460 : 420);
+}
+
+// ---------------------------------------------------------------- Hours
+function trackedInRange() { return days.filter(d => d.h.some(x => x >= 0)); }
+function drawEveryHour() {
+  const cv = $("every-hour"), tr = days;
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = css("--grid"); ctx.fillRect(0, 0, w, h);
+  if (!tr.length) return;
+  const colW = w / tr.length, rowH = h / 24;
+  tr.forEach((d, i) => {
+    const x0 = Math.floor(i * colW), x1 = Math.max(x0 + 1, Math.floor((i + 1) * colW));
+    d.h.forEach((c, hr) => { if (c < 0) return; ctx.fillStyle = D.cats[c].color; ctx.fillRect(x0, Math.floor(hr * rowH), x1 - x0, Math.ceil(rowH)); });
+  });
+  // axis labels: ~6 dates
+  const n = Math.min(6, tr.length);
+  $("every-axis").innerHTML = Array.from({ length: n }, (_, k) => `<span>${fmtMonth(tr[Math.round(k * (tr.length - 1) / Math.max(1, n - 1))].date)}</span>`).join("");
+  cv.onmousemove = e => {
+    const r = cv.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left) / r.width * tr.length); const hr = Math.floor((e.clientY - r.top) / r.height * 24);
+    const d = tr[i]; if (!d || hr < 0 || hr > 23) return hideTip();
+    const c = d.h[hr];
+    showTip(e, `<b>${fmtDay(d.date)}</b><br>${hourLabel(hr)}: ${c >= 0 ? esc(D.cats[c].name) : "not logged"}`);
+  };
+  cv.onmouseleave = hideTip;
+}
+function showTip(e, html) { const tp = $("tip"); tp.innerHTML = html; tp.hidden = false; const x = Math.min(e.clientX + 14, window.innerWidth - tp.offsetWidth - 8); tp.style.left = x + "px"; tp.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { $("tip").hidden = true; }
+
+function renderHours() {
+  drawEveryHour();
+  const tr = trackedInRange();
+  if (!tr.length) { for (const id of ["hrs-total", "hrs-avg", "hrs-ts"]) empty(id, "No tracked hours in this range."); return; }
+  for (const id of ["hrs-total", "hrs-avg", "hrs-ts"]) clearEmpty(id);
+  const tot = new Array(D.cats.length).fill(0);
+  for (const d of tr) for (const c of d.h) if (c >= 0) tot[c]++;
+  const order = tot.map((v, i) => [i, v]).filter(e => e[1] > 0).sort((a, b) => a[1] - b[1]);
+  plot("hrs-total", [{ type: "bar", orientation: "h", x: order.map(e => e[1]), y: order.map(e => D.cats[e[0]].name),
+    marker: { color: order.map(e => D.cats[e[0]].color) }, customdata: order.map(e => (e[1] / tr.length).toFixed(1)),
+    hovertemplate: "%{y}: %{x:,} hours (%{customdata} per day)<extra></extra>" }], { showlegend: false, xaxis: { title: { text: "Hours" } }, margin: { l: 10 } }, 90 + order.length * 24);
+
+  // average day by split
+  const split = $("avg-split").value;
+  const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const keyOf = d => split === "all" ? "All days" : split === "year" ? String(d.year) : split === "wd" ? WD[(new Date(t(d.date)).getUTCDay() + 6) % 7] : d[split];
+  const groups = new Map();
+  for (const d of tr) { const k = keyOf(d); if (k == null) continue; if (!groups.has(k)) groups.set(k, { n: 0, days: 0, c: new Array(D.cats.length).fill(0) }); const g = groups.get(k); g.days++; for (const c of d.h) if (c >= 0) { g.c[c]++; g.n++; } }
+  if (!groups.size) empty("hrs-avg", "No days in this range have that field filled in.");
+  else {
+    const ORDER = ["Workday", "Work", "School", "Weekend", "Off", "Holiday", "Vacation", ...WD];
+    const keys = [...groups.keys()].sort((a, b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || String(a).localeCompare(String(b)); });
+    const traces = D.cats.map((cat, ci) => {
+      const y = keys.map(k => { const g = groups.get(k); return 24 * g.c[ci] / g.n; });
+      if (y.every(v => v === 0)) return null;
+      return { type: "bar", name: cat.name, x: keys, y, marker: { color: cat.color, line: { color: css("--surface"), width: 1 } },
+        text: y.map(v => v >= 2 ? v.toFixed(1) : ""), textposition: "inside", insidetextanchor: "middle", textfont: { size: 11, color: inkOn(cat.color) },
+        customdata: keys.map(k => groups.get(k).days), hovertemplate: `%{x}<br>${esc(cat.name)}: %{y:.1f} hrs/day<br>(%{customdata} days)<extra></extra>` };
+    }).filter(Boolean);
+    clearEmpty("hrs-avg");
+    plot("hrs-avg", traces, { barmode: "stack", bargap: 0.3, yaxis: { title: { text: "Hours per day" }, range: [0, 24], dtick: 4 } }, narrow() ? 520 : 440);
+  }
+
+  // over time
+  const unit = segValue("ts-unit"), type = segValue("ts-type");
+  const cats = D.cats.map((c, i) => [c, i]).filter(([c]) => S.tsCats.has(c.name));
+  if (!cats.length) return empty("hrs-ts", "Pick at least one category above.");
+  const periods = periodsBetween(tr[0].date, tr[tr.length - 1].date, unit);
+  const dCount = new Map(), cCount = new Map();
+  for (const d of tr) { const k = periodKey(d.date, unit); dCount.set(k, (dCount.get(k) || 0) + 1); for (const c of d.h) if (c >= 0) { const kk = k + "|" + c; cCount.set(kk, (cCount.get(kk) || 0) + 1); } }
+  const xs = periods.filter(p => dCount.has(p));
+  const fmt = unit === "month" ? "%b %Y" : unit === "week" ? "week of %b %d, %Y" : "%a %b %d, %Y";
+  plot("hrs-ts", cats.map(([c, ci]) => ({ type: type === "line" ? "scatter" : "bar", mode: "lines", name: c.name, x: xs,
+    y: xs.map(p => (cCount.get(p + "|" + ci) || 0) / dCount.get(p)), line: { color: c.color, width: unit === "day" ? 1 : 1.8 }, marker: { color: c.color },
+    hovertemplate: `%{x|${fmt}}<br>${esc(c.name)}: %{y:.1f} hrs/day<extra></extra>` })),
+    { barmode: "stack", bargap: 0.05, yaxis: { title: { text: "Hours per day" }, rangemode: "tozero" } }, narrow() ? 440 : 460);
+}
+
+// ---------------------------------------------------------------- Pain
+function renderPain() {
+  const unit = segValue("pain-unit");
+  const P = days.filter(d => d.pain != null);
+  if (!P.length) { empty("pain-share", "No pain data in this range."); return empty("pain-avg", "No pain data in this range."); }
+  clearEmpty("pain-share"); clearEmpty("pain-avg");
+  const periods = [...new Set(P.map(d => periodKey(d.date, unit)))].sort();
+  const by = new Map(periods.map(p => [p, [0, 0, 0, 0]]));
+  for (const d of P) { const lv = Math.max(0, Math.min(3, Math.round(d.pain))); by.get(periodKey(d.date, unit))[lv]++; }
+  const dark = isDark();
+  const colors = dark ? ["#3a3f4a", "#a06666", "#c24646", "#e66767"] : ["#efe3e3", "#d49a9a", "#a94747", "#7a0f0f"];
+  const fmt = unit === "month" ? "%b %Y" : "week of %b %d, %Y";
+  plot("pain-share", [3, 2, 1, 0].map(lv => ({ type: "bar", name: "Pain " + lv, x: periods,
+    y: periods.map(p => { const a = by.get(p); return a[lv] / a.reduce((s, v) => s + v, 0); }),
+    customdata: periods.map(p => by.get(p)[lv]), marker: { color: colors[lv] },
+    hovertemplate: `%{x|${fmt}}<br>Pain ${lv}: %{customdata} days (%{y:.0%})<extra></extra>` })),
+    { barmode: "stack", bargap: unit === "month" ? 0.15 : 0.05, yaxis: { tickformat: ".0%", range: [0, 1] } }, 340);
+  const avg = periods.map(p => { const a = by.get(p); const n = a.reduce((s, v) => s + v, 0); return [(a[1] + 2 * a[2] + 3 * a[3]) / n, n]; });
+  plot("pain-avg", [{ type: "scatter", mode: "lines+markers", x: periods, y: avg.map(a => a[0]), customdata: avg.map(a => a[1]),
+    line: { color: dark ? "#e66767" : "#8b1a1a", width: 2 }, marker: { size: unit === "month" ? 6 : 3 },
+    hovertemplate: `%{x|${fmt}}<br>Average pain: %{y:.2f} (%{customdata} days)<extra></extra>` }],
+    { showlegend: false, yaxis: { range: [0, 3], dtick: 1, title: { text: "Average pain" } } }, 300);
+}
+
+// ---------------------------------------------------------------- Network
+// Louvain community detection (weighted, with a resolution parameter).
+function louvain(n, edges, gamma) {
+  let membership = Array.from({ length: n }, (_, i) => i);
+  let N = n, E = edges;
+  for (let level = 0; level < 20; level++) {
+    const adj = Array.from({ length: N }, () => new Map()), k = new Float64Array(N);
+    for (const [i, j, w] of E) { adj[i].set(j, (adj[i].get(j) || 0) + w); if (i !== j) adj[j].set(i, (adj[j].get(i) || 0) + w); k[i] += w; k[j] += w; }
+    const m2 = k.reduce((a, b) => a + b, 0); if (!m2) break;
+    const comm = Array.from({ length: N }, (_, i) => i), tot = Float64Array.from(k);
+    let movedAny = false;
+    for (let pass = 0; pass < 50; pass++) {
+      let moved = false;
+      for (let i = 0; i < N; i++) {
+        const ci = comm[i], neigh = new Map();
+        for (const [j, w] of adj[i]) if (j !== i) neigh.set(comm[j], (neigh.get(comm[j]) || 0) + w);
+        tot[ci] -= k[i];
+        let best = ci, bestGain = (neigh.get(ci) || 0) - gamma * tot[ci] * k[i] / m2;
+        for (const [c, w] of neigh) { const g = w - gamma * tot[c] * k[i] / m2; if (g > bestGain + 1e-12) { bestGain = g; best = c; } }
+        tot[best] += k[i];
+        if (best !== ci) { comm[i] = best; moved = true; movedAny = true; }
+      }
+      if (!moved) break;
+    }
+    if (!movedAny) break;
+    const ids = new Map(); for (const c of comm) if (!ids.has(c)) ids.set(c, ids.size);
+    membership = membership.map(x => ids.get(comm[x]));
+    const agg = new Map();
+    for (const [i, j, w] of E) { let a = ids.get(comm[i]), b = ids.get(comm[j]); if (a > b) [a, b] = [b, a]; const key = a * 1e6 + b; agg.set(key, (agg.get(key) || 0) + w); }
+    E = [...agg.entries()].map(([key, w]) => [Math.floor(key / 1e6), key % 1e6, w]);
+    N = ids.size;
+  }
+  return membership;
+}
+
+let netCache = null, network = null;
+function buildNet() {
+  if (netCache) return netCache;
+  const ex = new Set(pickers.netEx.get().map(n => D.people.indexOf(n)));
+  const metric = $("net-metric").value, gamma = +$("net-res").value;
+  const stats = new Map();
+  for (const d of days) for (const p of d.p) {
+    if (ex.has(p)) continue;
+    let s = stats.get(p); if (!s) { s = { days: 0, first: d.date, last: d.date, locs: new Map() }; stats.set(p, s); }
+    s.days++; s.last = d.date; if (d.loc) { const l = normLoc(d.loc); s.locs.set(l, (s.locs.get(l) || 0) + 1); }
+  }
+  const minD = Math.max(1, +$("net-min").value || 5), maxP = Math.max(3, +$("net-max").value || 100);
+  const nodes = [...stats.entries()].filter(([, s]) => s.days >= minD).sort((a, b) => b[1].days - a[1].days).slice(0, maxP)
+    .map(([p, s], idx) => ({ idx, p, name: D.people[p], days: s.days, first: s.first, last: s.last, loc: sortedEntries(s.locs)[0]?.[0] || null }));
+  const pos = new Map(nodes.map(n => [n.p, n.idx]));
+  const shared = new Map();
+  for (const d of days) {
+    const here = d.p.map(p => pos.get(p)).filter(x => x !== undefined).sort((a, b) => a - b);
+    for (let a = 0; a < here.length; a++) for (let b = a + 1; b < here.length; b++) { const key = here[a] * 10000 + here[b]; shared.set(key, (shared.get(key) || 0) + 1); }
+  }
+  const edges = [];
+  for (const [key, s] of shared) {
+    if (s < 2) continue;
+    const i = Math.floor(key / 10000), j = key % 10000, di = nodes[i].days, dj = nodes[j].days;
+    const w = metric === "cosine" ? s / Math.sqrt(di * dj) : metric === "jaccard" ? s / (di + dj - s) : s;
+    edges.push({ i, j, shared: s, w });
+  }
+  const mem = louvain(nodes.length, edges.map(e => [e.i, e.j, e.w]), gamma);
+
+  // Name circles after where their members are usually seen + their most-seen member.
+  const comms = new Map();
+  nodes.forEach((n, i) => { const c = mem[i]; if (!comms.has(c)) comms.set(c, []); comms.get(c).push(n); });
+  const memberIdx = new Map(); nodes.forEach((n, i) => memberIdx.set(n.p, mem[i]));
+  const placeCount = new Map();
+  for (const d of days) if (d.loc) { const l = normLoc(d.loc); for (const p of d.p) { const c = memberIdx.get(p); if (c === undefined) continue; const key = c + "|" + l; placeCount.set(key, (placeCount.get(key) || 0) + 1); } }
+  const info = [...comms.entries()].map(([c, ms]) => {
+    let place = null, best = 0; for (const [key, v] of placeCount) { const [cc, l] = key.split("|"); if (+cc === c && v > best) { best = v; place = l; } }
+    const top = ms.reduce((a, b) => b.days > a.days ? b : a);
+    return { c, members: ms, personDays: ms.reduce((s, m) => s + m.days, 0), place, top: top.name };
+  }).sort((a, b) => (b.members.length >= 3) - (a.members.length >= 3) || b.personDays - a.personDays);
+  const P = pal(), OTHER_LABEL = "Smaller circles & loose ties";
+  info.forEach((x, r) => {
+    x.named = x.members.length >= 3;
+    x.name = x.named ? `${x.place || "?"}: ${x.top}` : "Loose ties";
+    x.shown = x.named && r < P.length;
+    x.group = x.shown ? x.name : OTHER_LABEL;
+    x.color = x.shown ? P[r] : OTHER;
+  });
+  const byComm = new Map(info.map(x => [x.c, x]));
+  nodes.forEach((n, i) => { const x = byComm.get(mem[i]); n.circle = x.name; n.group = x.group; n.color = x.color; });
+  const groups = [...info.filter(x => x.shown).map(x => x.name), ...(info.some(x => !x.shown) ? [OTHER_LABEL] : [])];
+  const groupColor = Object.fromEntries(info.filter(x => x.shown).map(x => [x.name, x.color])); groupColor[OTHER_LABEL] = OTHER;
+  // top companions per node
+  const comp = nodes.map(() => []);
+  for (const e of edges) { comp[e.i].push([e.j, e.shared]); comp[e.j].push([e.i, e.shared]); }
+  nodes.forEach((n, i) => { n.with = comp[i].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([j, s]) => `${nodes[j].name} (${s})`); });
+  netCache = { nodes, edges, metric, groups, groupColor, info };
+  return netCache;
+}
+
+function renderNetwork() {
+  const net = buildNet();
+  const ok = net.nodes.length >= 3 && net.edges.length > 0;
+  if (S.sub === "graph") return ok ? renderGraph(net) : ($("net-graph").innerHTML = `<p class="muted small" style="padding:24px">Too few people in this range. Lower "Min days seen" or widen the dates.</p>`);
+  if (!ok) return;
+  if (S.sub === "matrix") renderMatrix(net);
+  if (S.sub === "time") renderCircleTime(net);
+  if (S.sub === "comp") renderCompanions(net);
+}
+
+function nodeColors(net) {
+  const mode = $("net-color").value;
+  if (mode === "circle") {
+    const counts = countBy(net.nodes, n => n.group);
+    return { colors: net.nodes.map(n => n.color), legend: net.groups.map(g => [g, net.groupColor[g], counts.get(g) || 0]) };
+  }
+  if (mode === "location") {
+    const P = pal();
+    const top = sortedEntries(countBy(net.nodes, n => n.loc)).slice(0, P.length - 1);
+    const map = new Map(top.map(([l], i) => [l, P[i]]));
+    const rest = net.nodes.filter(n => !map.has(n.loc)).length;
+    return { colors: net.nodes.map(n => map.get(n.loc) || OTHER), legend: [...top.map(([l, c]) => [l, map.get(l), c]), ...(rest ? [["Elsewhere", OTHER, rest]] : [])] };
+  }
+  const vals = net.nodes.map(n => t(n[mode])); const lo = Math.min(...vals), hi = Math.max(...vals);
+  const ramp = isDark() ? [...SEQ].reverse() : SEQ;
+  const col = v => ramp[hi === lo ? 4 : Math.round((v - lo) / (hi - lo) * (ramp.length - 1))];
+  return { colors: vals.map(col), legend: [[fmtMonth(iso(lo)), ramp[0], null], ["to", null, null], [fmtMonth(iso(hi)), ramp[ramp.length - 1], null]] };
+}
+
+function renderGraph(net) {
+  const { colors, legend } = nodeColors(net);
+  $("net-legend").innerHTML = legend.map(([l, c, n]) => c ? `<span><i style="background:${c}"></i>${esc(l)}${n != null ? ` <span class="n">(${n})</span>` : ""}</span>` : `<span>${esc(l)}</span>`).join("");
+  // Backbone: each person keeps their k strongest ties.
+  const k = +$("net-k").value;
+  const per = net.nodes.map(() => []);
+  net.edges.forEach((e, ix) => { per[e.i].push(ix); per[e.j].push(ix); });
+  const keep = new Set();
+  per.forEach(list => list.sort((a, b) => net.edges[b].w - net.edges[a].w).slice(0, k).forEach(ix => keep.add(ix)));
+  const kept = [...keep].map(ix => net.edges[ix]);
+  const maxW = Math.max(...kept.map(e => e.w));
+  const fg = css("--fg"), surface = css("--surface");
+  const nodes = net.nodes.map((n, i) => {
+    const tip = document.createElement("div");
+    tip.innerHTML = `<b>${esc(n.name)}</b><br>${n.days} days seen<br>${fmtMonth(n.first)} - ${fmtMonth(n.last)}<br>Usually in ${esc(n.loc || "?")}<br>Circle: ${esc(n.circle)}` +
+      (n.with.length ? `<br><br>Most often with:<br>${n.with.map(esc).join("<br>")}` : "");
+    return { id: i, label: n.name, value: n.days, title: tip,
+      color: { background: colors[i], border: surface, highlight: { background: colors[i], border: fg }, hover: { background: colors[i], border: fg } } };
+  });
+  const edges = kept.map(e => ({ from: e.i, to: e.j, value: e.w, length: 30 + 220 * (1 - e.w / maxW),
+    title: `${net.nodes[e.i].name} & ${net.nodes[e.j].name}: ${e.shared} days together` }));
+  const options = {
+    nodes: { shape: "dot", borderWidth: 1.5, scaling: { min: 5, max: 42, label: { enabled: true, min: 11, max: 28, drawThreshold: $("net-labels").checked ? 1 : 9 } },
+      font: { color: fg, strokeWidth: 4, strokeColor: surface, face: "Inter, sans-serif" } },
+    edges: { color: { color: isDark() ? "rgba(200,200,210,0.16)" : "rgba(110,110,110,0.22)", highlight: fg, hover: fg }, scaling: { min: 0.4, max: 7 }, smooth: false },
+    physics: { solver: "forceAtlas2Based", forceAtlas2Based: { gravitationalConstant: -45, centralGravity: 0.012, springConstant: 0.06, damping: 0.5, avoidOverlap: 0.5 },
+      stabilization: { enabled: true, iterations: 600, fit: true } },
+    layout: { randomSeed: 42 },
+    interaction: { hover: true, tooltipDelay: 60, hideEdgesOnDrag: true, navigationButtons: false },
+  };
+  if (network) network.destroy();
+  network = new vis.Network($("net-graph"), { nodes, edges }, options);
+  network.once("stabilizationIterationsDone", () => network.setOptions({ physics: false }));
+  // highlight neighbors on click
+  network.on("click", p => {
+    const ids = p.nodes.length ? [p.nodes[0], ...network.getConnectedNodes(p.nodes[0])] : null;
+    network.body.data.nodes.update(nodes.map(n => ({ id: n.id, opacity: !ids || ids.includes(n.id) ? 1 : 0.15 })));
+  });
+  $("net-find").innerHTML = `<option value="">Choose...</option>` + net.nodes.map((n, i) => [n.name, i]).sort((a, b) => a[0].localeCompare(b[0])).map(([nm, i]) => `<option value="${i}">${esc(nm)}</option>`).join("");
+  $("net-find").onchange = () => { const v = $("net-find").value; if (v === "") return; const id = +v; network.selectNodes([id]); network.focus(id, { scale: 1.4, animation: { duration: 500 } });
+    const ids = [id, ...network.getConnectedNodes(id)]; network.body.data.nodes.update(nodes.map(n => ({ id: n.id, opacity: ids.includes(n.id) ? 1 : 0.15 }))); };
+}
+
+function renderMatrix(net) {
+  const n = Math.max(10, +$("mat-n").value || 60);
+  const top = net.nodes.slice(0, n);
+  const W = new Map(), Sh = new Map();
+  for (const e of net.edges) if (e.i < n && e.j < n) { W.set(e.i + "," + e.j, e.w); W.set(e.j + "," + e.i, e.w); Sh.set(e.i + "," + e.j, e.shared); Sh.set(e.j + "," + e.i, e.shared); }
+  // Order by circle, then a nearest-neighbor chain inside each circle.
+  const ord = [];
+  for (const g of net.groups) {
+    const ms = top.map((x, i) => i).filter(i => top[i].group === g);
+    if (!ms.length) continue;
+    const deg = i => ms.reduce((s, j) => s + (W.get(i + "," + j) || 0), 0);
+    let cur = ms.reduce((a, b) => deg(b) > deg(a) ? b : a); const left = new Set(ms); left.delete(cur); ord.push(cur);
+    while (left.size) { let best = null, bw = -1; for (const j of left) { const w = W.get(cur + "," + j) || 0; if (w > bw) { bw = w; best = j; } } left.delete(best); ord.push(best); cur = best; }
+  }
+  const names = ord.map(i => top[i].name);
+  const z = ord.map(i => ord.map(j => i === j ? null : (W.get(i + "," + j) ?? null)));
+  const text = ord.map(i => ord.map(j => i === j ? top[i].name : `${top[i].name} & ${top[j].name}<br>${Sh.get(i + "," + j) || 0} days together`));
+  const dark = isDark();
+  const scale = dark ? [[0, "#1f2e44"], [0.5, "#3987e5"], [1, "#cde2fb"]] : SEQ.map((c, i) => [i / (SEQ.length - 1), c]);
+  const shapes = []; let s = 0;
+  while (s < ord.length) { const g = top[ord[s]].group; let e = s; while (e + 1 < ord.length && top[ord[e + 1]].group === g) e++;
+    shapes.push({ type: "rect", x0: s - 0.5, x1: e + 0.5, y0: s - 0.5, y1: e + 0.5, line: { color: net.groupColor[g], width: 2.5 }, fillcolor: "rgba(0,0,0,0)" }); s = e + 1; }
+  const size = Math.max(narrow() ? 520 : 640, names.length * 13 + 160);
+  $("net-matrix").style.minWidth = narrow() ? size + "px" : "";
+  const label = { cosine: "Tie strength", jaccard: "Overlap", shared: "Shared days" }[net.metric];
+  plot("net-matrix", [{ type: "heatmap", z, x: names.map((_, i) => i), y: names.map((_, i) => i), text, hoverinfo: "text", colorscale: scale, xgap: 1, ygap: 1,
+    colorbar: { title: { text: label, side: "right" }, thickness: 10, outlinewidth: 0 }, hoverongaps: false }],
+    { shapes, showlegend: false, margin: { l: 10, b: 10, t: 10 },
+      xaxis: { tickmode: "array", tickvals: names.map((_, i) => i), ticktext: names, tickangle: -60, tickfont: { size: 9.5 }, showgrid: false, side: "bottom" },
+      yaxis: { tickmode: "array", tickvals: names.map((_, i) => i), ticktext: names, autorange: "reversed", tickfont: { size: 9.5 }, showgrid: false } }, size);
+}
+
+function renderCircleTime(net) {
+  const grid = $("circles-grid");
+  grid.querySelectorAll(".chart").forEach(el => Plotly.purge(el));
+  grid.innerHTML = "";
+  const groupOf = new Map(net.nodes.map(n => [n.p, n.group]));
+  const months = monthsBetween(monthKey(S.from), monthKey(S.to));
+  const tally = new Map(net.groups.map(g => [g, new Map()]));
+  for (const d of days) { const seen = new Set(); for (const p of d.p) { const g = groupOf.get(p); if (g && !seen.has(g)) { seen.add(g); const m = tally.get(g); const k = monthKey(d.date); m.set(k, (m.get(k) || 0) + 1); } } }
+  const yMax = Math.max(...[...tally.values()].flatMap(m => [...m.values()]), 1);
+  net.groups.forEach((g, gi) => {
+    const members = net.nodes.filter(n => n.group === g);
+    const card = document.createElement("div"); card.className = "circle-card";
+    card.innerHTML = `<h3><i style="background:${net.groupColor[g]}"></i>${esc(g)}</h3><p>${members.length} people: ${members.slice(0, 6).map(m => esc(m.name)).join(", ")}${members.length > 6 ? ", ..." : ""}</p><div class="chart" id="ct-${gi}"></div>`;
+    grid.appendChild(card);
+  });
+  // Plot after every card is in the grid, so each chart gets its final width.
+  net.groups.forEach((g, gi) => {
+    const c = net.groupColor[g];
+    plot(`ct-${gi}`, [{ type: "scatter", mode: "lines", fill: "tozeroy", x: months, y: months.map(m => tally.get(g).get(m) || 0), line: { color: c, width: 1.8 },
+      fillcolor: c + "40", hovertemplate: `%{x|%b %Y}: %{y} days<extra></extra>` }], { showlegend: false, margin: { l: 30, r: 6, t: 4, b: 24 }, yaxis: { range: [0, yMax * 1.05] } }, 170);
+  });
+}
+
+function renderCompanions(net) {
+  const sel = $("comp-person");
+  const counts = sortedEntries(peopleCounts());
+  const prev = sel.value;
+  sel.innerHTML = counts.slice(0, 400).map(([p, c]) => `<option value="${p}">${esc(D.people[p])} (${c})</option>`).join("");
+  sel.value = counts.some(([p]) => String(p) === prev) ? prev : String(counts[0][0]);
+  const who = +sel.value, name = D.people[who];
+  const ex = new Set(pickers.netEx.get().filter(n => n !== name).map(n => D.people.indexOf(n)));
+  const theirs = days.filter(d => d.p.includes(who));
+  const tally = new Map(); let alone = 0;
+  for (const d of theirs) { const others = d.p.filter(p => p !== who && !ex.has(p)); if (!others.length) alone++; for (const p of others) tally.set(p, (tally.get(p) || 0) + 1); }
+  $("comp-summary").textContent = `You saw ${name} on ${theirs.length} days. On ${alone} of those (${Math.round(100 * alone / theirs.length)}%), no one else you logged was there.`;
+  const top = sortedEntries(tally).slice(0, Math.max(5, +$("comp-n").value || 20)).reverse();
+  const groupOf = new Map(net.nodes.map(n => [n.p, n.group]));
+  const used = [...new Set(top.map(([p]) => groupOf.get(p) || "Not in network"))];
+  const colorOf = g => g === "Not in network" ? OTHER : net.groupColor[g];
+  plot("net-comp", used.map(g => { const rows = top.filter(([p]) => (groupOf.get(p) || "Not in network") === g); return {
+    type: "bar", orientation: "h", name: g, x: rows.map(([, c]) => c / theirs.length), y: rows.map(([p]) => D.people[p]), customdata: rows.map(([, c]) => c),
+    marker: { color: colorOf(g) }, hovertemplate: `%{y}<br>%{customdata} of ${esc(name)}'s ${theirs.length} days (%{x:.0%})<extra>${esc(g)}</extra>` }; }),
+    { barmode: "stack", xaxis: { tickformat: ".0%", title: { text: `Share of the days you saw ${name}` } },
+      yaxis: { categoryorder: "array", categoryarray: top.map(([p]) => D.people[p]) }, margin: { l: 10 } }, 120 + top.length * 24);
+}
+})();
+</script>
+
+</body>
+</html>
