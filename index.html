@@ -113,6 +113,9 @@ main { max-width: 1280px; margin: 0 auto; padding-block: 18px 48px;
 .picker input { border: 0; padding: 3px 4px; flex: 1 1 140px; min-width: 0; width: auto; background: transparent; }
 .picker input:focus { outline: none; }
 .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--fg); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 12.5px; }
+.chip.group { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.chip.group .n { color: var(--muted); }
+.picker select.add-group { border: 0; background: transparent; padding: 3px 4px; width: auto; color: var(--fg2); font-size: 12.5px; cursor: pointer; }
 .chip button { background: none; border: 0; cursor: pointer; color: var(--fg2); padding: 0 5px; border-radius: 50%; line-height: 1.2; }
 .toggles { display: flex; flex-wrap: wrap; gap: 6px; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px 3px 7px; cursor: pointer; font-size: 12.5px; color: var(--muted); }
@@ -139,9 +142,26 @@ main { max-width: 1280px; margin: 0 auto; padding-block: 18px 48px;
 .circle-card p { margin: 2px 0 4px; font-size: 12px; color: var(--muted); }
 .table-wrap { overflow-x: auto; }
 .vis-tooltip { background: var(--surface) !important; color: var(--fg) !important; border: 1px solid var(--line) !important; border-radius: 8px !important; font-family: var(--font-body) !important; font-size: 12.5px !important; padding: 8px 10px !important; box-shadow: 0 6px 20px rgba(0,0,0,.15); max-width: 280px; white-space: normal !important; }
+/* day filter */
+.dayfilter { position: relative; }
+.dayfilter > summary { list-style: none; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; background: var(--surface); font-size: 13px; color: var(--fg2); white-space: nowrap; }
+.dayfilter > summary::-webkit-details-marker { display: none; }
+.dayfilter > summary b { color: var(--fg); font-weight: 600; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.dayfilter.active > summary { border-color: var(--accent); background: var(--accent-soft); }
+.df-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: min(360px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 14px; display: grid; gap: 14px; }
+.df-h { font-size: 12px; font-weight: 600; color: var(--fg2); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+.df-quick { display: flex; gap: 6px; margin-top: 8px; }
+.df-tree { display: grid; gap: 8px; }
+.df-l1 { font-weight: 600; color: var(--fg); }
+.df-l2 { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-left: 26px; margin-top: 4px; }
+.df-l2 .check { font-size: 12.5px; }
+.df-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.filter-note { max-width: 1280px; margin: 0 auto; font-size: 12.5px; color: var(--fg2); background: var(--accent-soft); border-radius: 8px; padding: 7px 12px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.span-all { grid-column: 1 / -1; }
 footer { color: var(--muted); font-size: 12px; text-align: center; padding-block: 10px 24px; }
 @media (max-width: 600px) {
   header.top { position: static; }
+  .df-pop { position: fixed; left: 16px; right: 16px; top: 120px; width: auto; }
   .range input[type=date] { flex: 1 1 120px; }
   .day-strip { display: none; }
   .panel { padding: 12px 10px 8px; }
@@ -181,6 +201,22 @@ footer { color: var(--muted); font-size: 12px; text-align: center; padding-block
           <input type="date" id="from" aria-label="From">
           <span class="muted">to</span>
           <input type="date" id="to" aria-label="To">
+          <details class="dayfilter" id="dayfilter">
+            <summary><span>Days</span> <b id="df-summary">All days</b></summary>
+            <div class="df-pop">
+              <div>
+                <div class="df-h">Weekday</div>
+                <div class="toggles" id="df-wd"></div>
+                <div class="df-quick"><button class="btn-ghost" data-q="all">Every day</button><button class="btn-ghost" data-q="wk">Mon-Fri</button><button class="btn-ghost" data-q="we">Sat-Sun</button></div>
+              </div>
+              <div>
+                <div class="df-h">Day type</div>
+                <div class="df-tree" id="df-tree"></div>
+              </div>
+              <div class="df-foot"><button class="btn-ghost" id="df-reset">Show all days</button><span class="muted small" id="df-count"></span></div>
+              <p class="muted small" style="margin:0">Applies to every chart except Every hour.</p>
+            </div>
+          </details>
         </div>
       </div>
       <nav class="tabs" role="tablist" id="tabs"></nav>
@@ -188,6 +224,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; padding-block
   </header>
 
   <main>
+    <div class="filter-note" id="filter-note" hidden></div>
     <!-- People -->
     <section class="view" data-view="people">
       <div class="grid2">
@@ -202,6 +239,17 @@ footer { color: var(--muted); font-size: 12px; text-align: center; padding-block
           <div class="field"><label>People</label><div class="picker" id="ppl-month-pick"></div></div>
           <div class="chart" id="ppl-month"></div>
         </div>
+      </div>
+      <div class="panel">
+        <h2>Where I saw them</h2>
+        <p class="sub">Days seen, split by the place you saw them.</p>
+        <div class="controls">
+          <div class="seg" id="pl-mode"><button data-v="top" aria-pressed="true">Most seen</button><button data-v="places">Most places</button></div>
+          <div class="field"><label for="pl-n">Show top</label><input id="pl-n" type="number" value="15" min="0" max="60"></div>
+          <div class="field" style="flex:1 1 280px"><label>Also show</label><div class="picker" id="pl-pick"></div></div>
+        </div>
+        <div class="legend" id="pl-legend"></div>
+        <div class="chart" id="ppl-loc"></div>
       </div>
       <div class="panel">
         <h2>Cumulative days seen</h2>
@@ -288,17 +336,23 @@ footer { color: var(--muted); font-size: 12px; text-align: center; padding-block
         <div class="hours-axis" id="every-axis"></div>
         <div class="legend" id="cat-legend"></div>
       </div>
-      <div class="grid2">
-        <div class="panel"><h2>Total hours by category</h2><div class="chart" id="hrs-total"></div></div>
-        <div class="panel">
-          <h2>Average day</h2>
-          <div class="controls">
-            <div class="field"><label for="avg-split">Split by</label>
-              <select id="avg-split"><option value="dt">Day type</option><option value="dt2">Day type L2 (2026)</option><option value="per">Period (2025)</option><option value="year">Year</option><option value="wd">Weekday</option><option value="all">All days</option></select></div>
-          </div>
-          <div class="chart" id="hrs-avg"></div>
+      <div class="panel">
+        <h2>Hours by <span id="hg-word">week</span></h2>
+        <p class="sub" id="hg-sub"></p>
+        <div class="controls">
+          <div class="seg" id="hg-unit"><button data-v="day">Day</button><button data-v="week" aria-pressed="true">Week</button><button data-v="month">Month</button></div>
+          <div class="seg" id="hg-mode"><button data-v="top" aria-pressed="true">Most common</button><button data-v="mix">Mix</button></div>
         </div>
+        <div class="hours-wrap"><canvas id="hour-grid" height="220"></canvas></div>
+        <div class="hours-axis" id="hour-grid-axis"></div>
       </div>
+      <div class="panel">
+        <h2>Average day</h2>
+        <p class="sub">Group by any combination. Day type L2 always sits inside its L1 group.</p>
+        <div class="toggles" id="avg-dims"></div>
+        <div class="chart" id="hrs-avg"></div>
+      </div>
+      <div class="panel"><h2>Total hours by category</h2><div class="chart" id="hrs-total"></div></div>
       <div class="panel">
         <h2>Hours per day over time</h2>
         <div class="controls">
@@ -467,29 +521,47 @@ function empty(id, msg) {
 }
 function clearEmpty(id) { const el = $(id); if (el.querySelector("p.muted") && !el.classList.contains("js-plotly-plot")) el.innerHTML = ""; }
 
-// Multi-select chip picker.
+// Multi-select chip picker. Items are person names or "group:<name>" for a whole group
+// (everyone whose most common place falls in that group).
+const isGroup = x => x.startsWith("group:");
+const groupName = x => x.slice(6);
+function expandPeople(items) {
+  const out = new Set();
+  for (const x of items) { if (isGroup(x)) for (const m of D.groupMembers.get(groupName(x)) || []) out.add(m); else out.add(x); }
+  return [...out];
+}
 function makePicker(id, { options, selected = [], placeholder = "Add a person...", onChange }) {
   const el = $(id); let sel = [...selected];
   const listId = id + "-list";
+  const add = v => { if (v && !sel.includes(v)) { sel.push(v); render(); onChange(sel); } };
   function render() {
     el.innerHTML = "";
-    for (const name of sel) {
-      const c = document.createElement("span"); c.className = "chip"; c.textContent = name;
-      const x = document.createElement("button"); x.type = "button"; x.setAttribute("aria-label", "Remove " + name); x.textContent = "×";
-      x.onclick = () => { sel = sel.filter(s => s !== name); render(); onChange(sel); };
+    for (const item of sel) {
+      const c = document.createElement("span");
+      if (isGroup(item)) { c.className = "chip group"; c.innerHTML = `${esc(groupName(item))} group <span class="n">(${(D.groupMembers.get(groupName(item)) || []).length})</span>`; }
+      else { c.className = "chip"; c.textContent = item; }
+      const x = document.createElement("button"); x.type = "button"; x.setAttribute("aria-label", "Remove " + item); x.textContent = "\u00d7";
+      x.onclick = () => { sel = sel.filter(s => s !== item); render(); onChange(sel); };
       c.appendChild(x); el.appendChild(c);
     }
     const inp = document.createElement("input"); inp.type = "text"; inp.placeholder = placeholder; inp.setAttribute("list", listId);
     inp.setAttribute("aria-label", placeholder);
     const dl = document.createElement("datalist"); dl.id = listId;
     for (const o of options()) if (!sel.includes(o)) { const op = document.createElement("option"); op.value = o; dl.appendChild(op); }
-    const commit = () => { const v = inp.value.trim(); const match = options().find(o => o.toLowerCase() === v.toLowerCase()); if (match && !sel.includes(match)) { sel.push(match); render(); onChange(sel); el.querySelector("input").focus(); } };
+    const commit = () => { const v = inp.value.trim(); const match = options().find(o => o.toLowerCase() === v.toLowerCase()); if (match) { add(match); el.querySelector("input").focus(); } };
     inp.addEventListener("change", commit);
     inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); commit(); } });
     el.appendChild(inp); el.appendChild(dl);
+    const free = D.groups.filter(g => !sel.includes("group:" + g));
+    if (free.length) {
+      const gs = document.createElement("select"); gs.className = "add-group"; gs.setAttribute("aria-label", "Add a whole group");
+      gs.innerHTML = `<option value="">+ Group</option>` + free.map(g => `<option value="group:${esc(g)}">${esc(g)} (${D.groupMembers.get(g).length})</option>`).join("");
+      gs.addEventListener("change", () => add(gs.value));
+      el.appendChild(gs);
+    }
   }
   render();
-  return { get: () => sel, set: v => { sel = [...v]; render(); }, refresh: render };
+  return { get: () => sel, people: () => expandPeople(sel), set: v => { sel = [...v]; render(); }, refresh: render };
 }
 function segValue(id) { return $(id).querySelector("[aria-pressed=true]").dataset.v; }
 function bindSeg(id, onChange) {
@@ -503,7 +575,15 @@ function bindSeg(id, onChange) {
 // ---------------------------------------------------------------- state
 let D;                 // decoded data
 const S = { from: null, to: null, tab: "people", sub: "graph" };
-let days = [];         // days in range
+let days = [];         // days in range that pass the day filter
+let rangeDays = [];    // every day in range (Every hour ignores the day filter)
+const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const L1_ORDER = ["Work", "School", "Off"];
+const L2_ORDER = ["Office", "WFH", "Workday", "School", "Weekend", "Holiday", "Vacation", "Sick"];
+const NOT_LABELED = "Not labeled";
+const l1Of = d => d.dt || NOT_LABELED;
+const l2Of = d => d.dt2 || (d.dt ? `${d.dt} (no L2)` : NOT_LABELED);
+const rankIn = (order, v) => { const i = order.indexOf(v); return i < 0 ? order.length : i; };
 
 function start(raw) {
   if (D) return;
@@ -512,30 +592,49 @@ function start(raw) {
   D = {
     cats, catNames: cats.map(c => c.name), catColor: Object.fromEntries(cats.map(c => [c.name, c.color])),
     people: raw.people,
-    days: raw.days.map(r => ({ date: r[0], year: +r[0].slice(0, 4), loc: r[1], dt: r[2], dt2: r[3], per: r[4], pain: r[5], h: r[6], p: r[7] })),
+    days: raw.days.map(r => ({ date: r[0], year: +r[0].slice(0, 4), loc: r[1], dt: r[2], dt2: r[3], per: r[4], pain: r[5], h: r[6], p: r[7],
+      wd: (new Date(Date.parse(r[0] + "T00:00:00Z")).getUTCDay() + 6) % 7 })),
     generated: raw.generated,
     settings: raw.settings,
   };
+  D.eras = (raw.settings && raw.settings.eras) || [];
+  for (const d of D.days) { d.era = eraOf(d.date); d.l1 = l1Of(d); d.l2 = l2Of(d); d.dtKey = d.l1 + "|" + d.l2; }
   D.tracked = D.days.filter(d => d.h.some(x => x >= 0));
+  // Each person's group = the home-base group where they were seen on the most days (all time).
+  const hg = (raw.settings && raw.settings.home_groups) || [];
+  D.groups = hg.map(g => g.name);
+  const placeGroup = new Map(hg.flatMap(g => g.places.map(pl => [pl, g.name])));
+  const per = new Map();
+  for (const d of D.days) { const g = d.loc ? placeGroup.get(normLoc(d.loc)) : null; if (!g) continue;
+    for (const p of d.p) { if (!per.has(p)) per.set(p, new Map()); const m = per.get(p); m.set(g, (m.get(g) || 0) + 1); } }
+  D.groupMembers = new Map(D.groups.map(g => [g, []]));
+  for (const [p, m] of per) { const g = sortedEntries(m)[0][0]; D.groupMembers.get(g).push(D.people[p]); }
   const first = D.tracked[0].date, last = D.tracked[D.tracked.length - 1].date;
   S.min = first; S.max = last; S.from = first; S.to = last;
-  days = D.days.filter(d => d.date >= S.from && d.date <= S.to);
+  rangeDays = days = D.days.filter(d => d.date >= S.from && d.date <= S.to);
   $("updated").textContent = "through " + fmtDay(last);
   $("foot-date").textContent = raw.generated;
-  setupRange(); setupTabs(); setupDayStrip(); setupControls();
+  setupRange(); setupDayFilter(); setupTabs(); setupDayStrip(); setupControls();
   applyRange();
 }
 
 function setupRange() {
   const years = [...new Set(D.tracked.map(d => d.year))];
-  const opts = [["all", "All time"], ["12m", "Last 12 months"], ["90d", "Last 90 days"], ...years.slice().reverse().map(y => [String(y), String(y)]), ["custom", "Custom"]];
-  $("range-preset").innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  const opt = (v, l) => `<option value="${v}">${esc(l)}</option>`;
+  $("range-preset").innerHTML = opt("all", "All time") + opt("12m", "Last 12 months") + opt("90d", "Last 90 days") +
+    (D.eras.length ? `<optgroup label="Eras">${D.eras.map((e, i) => opt("era:" + i, e.name)).join("")}</optgroup>` : "") +
+    `<optgroup label="Years">${years.slice().reverse().map(y => opt(String(y), String(y))).join("")}</optgroup>` + opt("custom", "Custom");
   for (const id of ["from", "to"]) { $(id).min = S.min; $(id).max = S.max; }
   $("range-preset").addEventListener("change", e => {
     const v = e.target.value;
     if (v === "all") { S.from = S.min; S.to = S.max; }
     else if (v === "12m") { S.to = S.max; S.from = iso(Math.max(t(S.min), t(S.max) - 364 * DAY)); }
     else if (v === "90d") { S.to = S.max; S.from = iso(Math.max(t(S.min), t(S.max) - 89 * DAY)); }
+    else if (v.startsWith("era:")) {
+      const e = D.eras[+v.slice(4)];
+      S.from = e.start && e.start > S.min ? e.start : S.min; S.to = e.end && e.end < S.max ? e.end : S.max;
+      if (S.from > S.to) S.from = S.to;
+    }
     else if (/^\d{4}$/.test(v)) { S.from = v > S.min ? `${v}-01-01` : S.min; S.from = S.from < S.min ? S.min : S.from; S.to = `${v}-12-31` < S.max ? `${v}-12-31` : S.max; }
     else return;
     applyRange();
@@ -547,8 +646,89 @@ function setupRange() {
 }
 function applyRange() {
   $("from").value = S.from; $("to").value = S.to;
-  days = D.days.filter(d => d.date >= S.from && d.date <= S.to);
+  rangeDays = D.days.filter(d => d.date >= S.from && d.date <= S.to);
+  days = rangeDays.filter(passesFilter);
+  updateFilterSummary();
   invalidate(); render();
+}
+function eraOf(date) {
+  const e = D.eras.find(e => (!e.start || date >= e.start) && (!e.end || date <= e.end));
+  return e ? e.name : "Other";
+}
+
+// ---------------------------------------------------------------- day filter (weekday + day type tree)
+const F = { wd: new Set([0, 1, 2, 3, 4, 5, 6]), keys: null, allKeys: [] };
+function passesFilter(d) { return (F.wd.size === 7 && F.keys.size === F.allKeys.length) || (F.wd.has(d.wd) && F.keys.has(d.dtKey)); }
+function dayTypeTree() {
+  const tree = new Map();
+  for (const d of D.days) {
+    if (!d.h.some(x => x >= 0) && d.dt == null) continue;
+    if (!tree.has(d.l1)) tree.set(d.l1, new Map());
+    const m = tree.get(d.l1); m.set(d.l2, (m.get(d.l2) || 0) + 1);
+  }
+  return [...tree.entries()].sort((a, b) => rankIn(L1_ORDER, a[0]) - rankIn(L1_ORDER, b[0]) || a[0].localeCompare(b[0]))
+    .map(([l1, m]) => [l1, [...m.entries()].sort((a, b) => rankIn(L2_ORDER, a[0]) - rankIn(L2_ORDER, b[0]) || a[0].localeCompare(b[0]))]);
+}
+function setupDayFilter() {
+  D.tree = dayTypeTree();
+  F.allKeys = D.tree.flatMap(([l1, kids]) => kids.map(([l2]) => l1 + "|" + l2));
+  F.keys = new Set(F.allKeys);
+  $("df-wd").innerHTML = WD.map((w, i) => `<button class="toggle" data-wd="${i}" aria-pressed="true">${w}</button>`).join("");
+  $("df-tree").innerHTML = D.tree.map(([l1, kids]) => {
+    const n = kids.reduce((s, k) => s + k[1], 0);
+    const solo = kids.length === 1 && kids[0][0] === l1;
+    return `<div><label class="check df-l1"><input type="checkbox" data-l1="${esc(l1)}" checked> ${esc(l1)} <span class="muted">(${n})</span></label>` +
+      (solo ? "" : `<div class="df-l2">${kids.map(([l2, c]) => `<label class="check"><input type="checkbox" data-key="${esc(l1 + "|" + l2)}" checked> ${esc(l2)} <span class="muted">(${c})</span></label>`).join("")}</div>`) + `</div>`;
+  }).join("");
+  const changed = () => { syncTree(); days = rangeDays.filter(passesFilter); updateFilterSummary(); invalidate(); render(); };
+  $("df-wd").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const i = +b.dataset.wd; F.wd.has(i) ? F.wd.delete(i) : F.wd.add(i); changed(); });
+  document.querySelector(".df-quick").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+    F.wd = new Set(b.dataset.q === "wk" ? [0, 1, 2, 3, 4] : b.dataset.q === "we" ? [5, 6] : [0, 1, 2, 3, 4, 5, 6]); changed(); });
+  $("df-tree").addEventListener("change", e => {
+    const x = e.target;
+    if (x.dataset.l1 != null) { for (const k of F.allKeys) if (k.startsWith(x.dataset.l1 + "|")) x.checked ? F.keys.add(k) : F.keys.delete(k); }
+    else if (x.dataset.key) { x.checked ? F.keys.add(x.dataset.key) : F.keys.delete(x.dataset.key); }
+    changed();
+  });
+  $("df-reset").addEventListener("click", () => { F.wd = new Set([0, 1, 2, 3, 4, 5, 6]); F.keys = new Set(F.allKeys); changed(); });
+  document.addEventListener("click", e => { const det = $("dayfilter"); if (det.open && !det.contains(e.target)) det.open = false; });
+  syncTree();
+}
+function syncTree() {
+  for (const b of $("df-wd").querySelectorAll("button")) b.setAttribute("aria-pressed", F.wd.has(+b.dataset.wd));
+  for (const x of $("df-tree").querySelectorAll("input[data-key]")) x.checked = F.keys.has(x.dataset.key);
+  for (const x of $("df-tree").querySelectorAll("input[data-l1]")) {
+    const kids = F.allKeys.filter(k => k.startsWith(x.dataset.l1 + "|")), on = kids.filter(k => F.keys.has(k)).length;
+    x.checked = on === kids.length; x.indeterminate = on > 0 && on < kids.length;
+  }
+}
+function filterLabel() {
+  const parts = [];
+  const wd = [...F.wd].sort();
+  if (wd.length < 7) parts.push(wd.join() === "0,1,2,3,4" ? "Mon-Fri" : wd.join() === "5,6" ? "Sat-Sun" : wd.length ? wd.map(i => WD[i]).join(", ") : "no weekdays");
+  if (F.keys.size < F.allKeys.length) {
+    const bits = [];
+    for (const [l1, kids] of D.tree) {
+      const on = kids.filter(([l2]) => F.keys.has(l1 + "|" + l2));
+      if (on.length === kids.length) bits.push(l1);
+      else for (const [l2] of on) bits.push(kids.length === 1 && l2 === l1 ? l1 : `${l1} \u203a ${l2}`);
+    }
+    parts.push(bits.length ? bits.join(", ") : "no day types");
+  }
+  return parts.join(" \u00b7 ");
+}
+function updateFilterSummary() {
+  const label = filterLabel(), active = !!label;
+  const tracked = x => x.filter(d => d.h.some(v => v >= 0)).length;
+  $("df-summary").textContent = active ? label : "All days";
+  $("dayfilter").classList.toggle("active", active);
+  $("df-count").textContent = `${tracked(days)} of ${tracked(rangeDays)} days in range`;
+  const note = $("filter-note");
+  note.hidden = !active;
+  if (active) {
+    note.innerHTML = `<span>Showing only <b>${esc(label)}</b> (${tracked(days)} of ${tracked(rangeDays)} days). Every hour still shows all days.</span><button class="btn-ghost" type="button">Show all days</button>`;
+    note.querySelector("button").onclick = () => $("df-reset").click();
+  }
 }
 
 const TABS = [["people", "People"], ["network", "Network"], ["locations", "Locations"], ["hours", "Hours"], ["pain", "Pain"]];
@@ -618,10 +798,13 @@ function setupControls() {
   // Defaults live inside the encrypted data so the public page code holds no names.
   const cfg = D.settings || {};
   const tess = (cfg.exclude || []).filter(n => D.people.includes(n));
-  pickers.month = makePicker("ppl-month-pick", { options: allPeople, selected: topNames(5), onChange: rerender });
+  pickers.month = makePicker("ppl-month-pick", { options: allPeople, selected: topNames(5), placeholder: "Add a person or group...", onChange: rerender });
+  pickers.place = makePicker("pl-pick", { options: allPeople, selected: [], onChange: rerender });
+  bindSeg("pl-mode", rerender);
+  $("pl-n").addEventListener("change", rerender);
   pickers.cumEx = makePicker("cum-ex", { options: allPeople, selected: tess, onChange: rerender });
   pickers.netEx = makePicker("net-ex", { options: allPeople, selected: tess, onChange: () => { netCache = null; dirty = {}; render(); } });
-  for (const id of ["ppl-n", "cum-n", "loc-n", "loc-min", "loc-merge", "avg-split", "mat-n", "comp-n", "net-color", "net-labels"]) $(id).addEventListener("change", rerender);
+  for (const id of ["ppl-n", "cum-n", "loc-n", "loc-min", "loc-merge", "mat-n", "comp-n", "net-color", "net-labels"]) $(id).addEventListener("change", rerender);
   for (const id of ["net-max", "net-min", "net-metric"]) $(id).addEventListener("change", () => { netCache = null; dirty = {}; render(); });
   $("net-res").addEventListener("input", () => { $("net-res-v").textContent = $("net-res").value; });
   $("net-res").addEventListener("change", () => { netCache = null; dirty = {}; render(); });
@@ -629,6 +812,15 @@ function setupControls() {
   $("net-k").addEventListener("change", rerender);
   $("comp-person").addEventListener("change", rerender);
   bindSeg("ts-unit", rerender); bindSeg("ts-type", rerender); bindSeg("pain-unit", rerender);
+  bindSeg("hg-unit", rerender); bindSeg("hg-mode", rerender);
+  S.avgDims = new Set(["l1"]);
+  $("avg-dims").innerHTML = AVG_DIMS.map(x => `<button class="toggle" data-k="${x.k}" aria-pressed="${S.avgDims.has(x.k)}"><i></i>${x.label}</button>`).join("");
+  $("avg-dims").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return; const k = b.dataset.k;
+    S.avgDims.has(k) ? S.avgDims.delete(k) : S.avgDims.add(k);
+    for (const x of $("avg-dims").querySelectorAll("button")) x.setAttribute("aria-pressed", S.avgDims.has(x.dataset.k));
+    rerender();
+  });
 
   // Category toggles + presets for the over-time chart.
   const defaults = cfg.categories || D.catNames.slice(0, 6);
@@ -647,7 +839,7 @@ function setupControls() {
 
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { dirty = {}; render(); });
   new MutationObserver(() => { dirty = {}; render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (S.tab === "hours") drawEveryHour(); }, 150); });
+  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (S.tab === "hours") { drawEveryHour(); drawHourGroups(); } }, 150); });
 }
 
 // ---------------------------------------------------------------- People
@@ -659,23 +851,25 @@ function renderPeople() {
   else { clearEmpty("ppl-top"); plot("ppl-top", [{ type: "bar", orientation: "h", x: top.map(e => e[1]), y: top.map(e => D.people[e[0]]),
     marker: { color: pal()[0] }, hovertemplate: "%{y}: %{x} days<extra></extra>" }], { showlegend: false, xaxis: { title: { text: "Days seen" } }, margin: { l: 10 } }, 90 + top.length * 22); }
 
-  // per month
+  // per month: a person is one line; a group is one line counting days you saw anyone in it
   const sel = pickers.month.get();
   const months = monthsBetween(monthKey(S.from), monthKey(S.to));
-  if (!sel.length) empty("ppl-month", "Add people above to compare them.");
+  if (!sel.length) empty("ppl-month", "Add people or a group above to compare them.");
   else {
     clearEmpty("ppl-month");
-    const idx = new Map(sel.map(s => [D.people.indexOf(s), s]));
-    const tally = new Map(sel.map(s => [s, new Map()]));
-    for (const d of days) for (const p of d.p) if (idx.has(p)) { const m = tally.get(idx.get(p)); const k = monthKey(d.date); m.set(k, (m.get(k) || 0) + 1); }
+    const members = sel.map(x => new Set((isGroup(x) ? D.groupMembers.get(groupName(x)) || [] : [x]).map(n => D.people.indexOf(n))));
+    const tally = sel.map(() => new Map());
+    for (const d of days) sel.forEach((x, i) => { if (d.p.some(p => members[i].has(p))) { const k = monthKey(d.date); tally[i].set(k, (tally[i].get(k) || 0) + 1); } });
     const P = pal();
-    plot("ppl-month", sel.map((s, i) => ({ type: "scatter", mode: "lines+markers", name: s, x: months, y: months.map(m => tally.get(s).get(m) || 0),
-      line: { width: 2, color: P[i % P.length] }, marker: { size: 5 }, hovertemplate: `${esc(s)}<br>%{x|%b %Y}: %{y} days<extra></extra>` })),
+    plot("ppl-month", sel.map((x, i) => { const name = isGroup(x) ? groupName(x) + " group" : x; return { type: "scatter", mode: "lines+markers", name, x: months, y: months.map(m => tally[i].get(m) || 0),
+      line: { width: 2, color: P[i % P.length], dash: isGroup(x) ? "dot" : "solid" }, marker: { size: 5 }, hovertemplate: `${esc(name)}<br>%{x|%b %Y}: %{y} days<extra></extra>` }; }),
       { yaxis: { title: { text: "Days" }, rangemode: "tozero" } }, 380);
   }
 
+  renderPeoplePlaces();
+
   // cumulative
-  const ex = pickers.cumEx.get();
+  const ex = pickers.cumEx.people();
   const cumTop = topNames(Math.max(1, +$("cum-n").value || 12), ex);
   if (!cumTop.length) return empty("ppl-cum", "No one to show in this range.");
   clearEmpty("ppl-cum");
@@ -685,6 +879,42 @@ function renderPeople() {
   plot("ppl-cum", cumTop.map((name, i) => { const s = series.get(D.people.indexOf(name)); return { type: "scatter", mode: "lines", line: { shape: "hv", width: 2, color: i < P.length ? P[i] : EXTRA[(i - P.length) % EXTRA.length] },
     name, x: s.x, y: s.y, hovertemplate: `${esc(name)}<br>%{x|%b %d, %Y}: %{y} days<extra></extra>` }; }),
     { yaxis: { title: { text: "Cumulative days" } } }, narrow() ? 460 : 480);
+}
+
+function renderPeoplePlaces() {
+  const mode = segValue("pl-mode"), n = Math.max(0, +($("pl-n").value || 0));
+  const stats = new Map(); // person index -> Map(place -> days)
+  for (const d of days) for (const p of d.p) {
+    if (!stats.has(p)) stats.set(p, new Map());
+    const m = stats.get(p), pl = d.loc ? normLoc(d.loc) : "No place logged"; m.set(pl, (m.get(pl) || 0) + 1);
+  }
+  const total = p => [...stats.get(p).values()].reduce((a, b) => a + b, 0);
+  const nPlaces = p => [...stats.get(p).keys()].filter(k => k !== "No place logged").length;
+  const ranked = [...stats.keys()].sort(mode === "places" ? (a, b) => nPlaces(b) - nPlaces(a) || total(b) - total(a) : (a, b) => total(b) - total(a));
+  const shown = ranked.slice(0, n);
+  for (const name of pickers.place.people()) { const p = D.people.indexOf(name); if (stats.has(p) && !shown.includes(p)) shown.push(p); }
+  if (!shown.length) { $("pl-legend").innerHTML = ""; return empty("ppl-loc", "No one to show. Raise \"Show top\" or add people."); }
+  clearEmpty("ppl-loc");
+  // Color the places that matter most for the people shown; fold the rest into Other.
+  const placeTot = new Map();
+  for (const p of shown) for (const [pl, c] of stats.get(p)) if (pl !== "No place logged") placeTot.set(pl, (placeTot.get(pl) || 0) + c);
+  const colors = [...pal(), ...EXTRA];
+  const named = sortedEntries(placeTot).slice(0, colors.length).map(e => e[0]);
+  const series = [...named, "Other places", "No place logged"];
+  const colorOf = pl => pl === "Other places" ? OTHER : pl === "No place logged" ? css("--line") : colors[named.indexOf(pl)];
+  const label = p => mode === "places" ? `${D.people[p]} (${nPlaces(p)} places)` : D.people[p];
+  const ys = shown.map(label);
+  const traces = series.map(pl => {
+    const xs = shown.map(p => { const m = stats.get(p); if (pl !== "Other places") return m.get(pl) || 0;
+      let s = 0; for (const [k, c] of m) if (k !== "No place logged" && !named.includes(k)) s += c; return s; });
+    if (xs.every(v => v === 0)) return null;
+    const detail = shown.map(p => { const m = stats.get(p); if (pl !== "Other places") return "";
+      return [...m.entries()].filter(([k]) => k !== "No place logged" && !named.includes(k)).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, c]) => `${esc(k)} ${c}`).join(", "); });
+    return { type: "bar", orientation: "h", name: pl, y: ys, x: xs, customdata: detail, marker: { color: colorOf(pl), line: { color: css("--surface"), width: 1 } },
+      hovertemplate: `%{y}<br>${esc(pl)}: %{x} days${pl === "Other places" ? "<br>%{customdata}" : ""}<extra></extra>` };
+  }).filter(Boolean);
+  $("pl-legend").innerHTML = traces.map(tr => `<span><i style="background:${tr.marker.color}"></i>${esc(tr.name)}</span>`).join("");
+  plot("ppl-loc", traces, { barmode: "stack", showlegend: false, yaxis: { autorange: "reversed" }, xaxis: { title: { text: "Days seen" } }, margin: { l: 10 } }, 90 + shown.length * 24);
 }
 
 // ---------------------------------------------------------------- Locations
@@ -713,34 +943,116 @@ function renderLocations() {
 
 // ---------------------------------------------------------------- Hours
 function trackedInRange() { return days.filter(d => d.h.some(x => x >= 0)); }
-function drawEveryHour() {
-  const cv = $("every-hour"), tr = days;
+// Draw a 24-row grid. cols: [{label, n, axis, cells: [ [[catIndex, count], ...] x24 ]}] (cells sorted by count).
+function drawGrid(cv, axisEl, cols, mode) {
   const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = css("--grid"); ctx.fillRect(0, 0, w, h);
-  if (!tr.length) return;
-  const colW = w / tr.length, rowH = h / 24;
-  tr.forEach((d, i) => {
+  axisEl.innerHTML = "";
+  cv.onmousemove = null;
+  if (!cols.length) return;
+  const colW = w / cols.length, rowH = h / 24;
+  cols.forEach((col, i) => {
     const x0 = Math.floor(i * colW), x1 = Math.max(x0 + 1, Math.floor((i + 1) * colW));
-    d.h.forEach((c, hr) => { if (c < 0) return; ctx.fillStyle = D.cats[c].color; ctx.fillRect(x0, Math.floor(hr * rowH), x1 - x0, Math.ceil(rowH)); });
+    col.cells.forEach((cell, hr) => {
+      if (!cell.length) return;
+      const y0 = hr * rowH;
+      if (mode !== "mix" || cell.length === 1) { ctx.fillStyle = D.cats[cell[0][0]].color; ctx.fillRect(x0, Math.floor(y0), x1 - x0, Math.ceil(rowH)); return; }
+      const total = cell.reduce((s, c) => s + c[1], 0); let y = y0;
+      for (const [ci, n] of [...cell].sort((a, b) => a[0] - b[0])) { const hh = rowH * n / total; ctx.fillStyle = D.cats[ci].color; ctx.fillRect(x0, y, x1 - x0, hh + 0.5); y += hh; }
+    });
   });
-  // axis labels: ~6 dates
-  const n = Math.min(6, tr.length);
-  $("every-axis").innerHTML = Array.from({ length: n }, (_, k) => `<span>${fmtMonth(tr[Math.round(k * (tr.length - 1) / Math.max(1, n - 1))].date)}</span>`).join("");
+  const n = Math.min(6, cols.length);
+  axisEl.innerHTML = Array.from({ length: n }, (_, k) => `<span>${cols[Math.round(k * (cols.length - 1) / Math.max(1, n - 1))].axis}</span>`).join("");
   cv.onmousemove = e => {
-    const r = cv.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left) / r.width * tr.length); const hr = Math.floor((e.clientY - r.top) / r.height * 24);
-    const d = tr[i]; if (!d || hr < 0 || hr > 23) return hideTip();
-    const c = d.h[hr];
-    showTip(e, `<b>${fmtDay(d.date)}</b><br>${hourLabel(hr)}: ${c >= 0 ? esc(D.cats[c].name) : "not logged"}`);
+    const r = cv.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left) / r.width * cols.length); const hr = Math.floor((e.clientY - r.top) / r.height * 24);
+    const col = cols[i]; if (!col || hr < 0 || hr > 23) return hideTip();
+    const cell = col.cells[hr], total = cell.reduce((s, c) => s + c[1], 0);
+    const body = !cell.length ? "not logged" : col.n === 1 ? esc(D.cats[cell[0][0]].name)
+      : cell.slice(0, 4).map(([ci, c]) => `${esc(D.cats[ci].name)} ${Math.round(100 * c / total)}%`).join("<br>");
+    showTip(e, `<b>${col.label}</b>${col.n > 1 ? ` <span class="muted">(${col.n} days)</span>` : ""}<br>${hourLabel(hr)}${col.n > 1 ? "<br>" : ": "}${body}`);
   };
   cv.onmouseleave = hideTip;
+}
+const dayCells = d => d.h.map(c => c >= 0 ? [[c, 1]] : []);
+function drawEveryHour() {
+  drawGrid($("every-hour"), $("every-axis"), rangeDays.map(d => ({ label: fmtDay(d.date), axis: fmtMonth(d.date), n: 1, cells: dayCells(d) })), "top");
+}
+function drawHourGroups() {
+  const unit = segValue("hg-unit"), mode = segValue("hg-mode");
+  const tr = trackedInRange();
+  $("hg-word").textContent = unit;
+  $("hg-sub").textContent = unit === "day"
+    ? "Like Every hour, but only the days that pass the day filter, side by side."
+    : `One column per ${unit}. ${mode === "mix" ? "Each hour is split by how often each activity filled it." : "Each hour shows the activity that filled it most often."} Uses the day filter.`;
+  let cols;
+  if (unit === "day") cols = tr.map(d => ({ label: fmtDay(d.date), axis: fmtMonth(d.date), n: 1, cells: dayCells(d) }));
+  else {
+    const groups = new Map();
+    for (const d of tr) {
+      const k = periodKey(d.date, unit);
+      if (!groups.has(k)) groups.set(k, { n: 0, c: Array.from({ length: 24 }, () => new Map()) });
+      const g = groups.get(k); g.n++;
+      d.h.forEach((c, hr) => { if (c >= 0) g.c[hr].set(c, (g.c[hr].get(c) || 0) + 1); });
+    }
+    cols = [...groups.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, g]) => ({
+      label: unit === "week" ? "Week of " + fmtDay(k) : fmtMonth(k), axis: fmtMonth(k), n: g.n,
+      cells: g.c.map(m => [...m.entries()].sort((a, b) => b[1] - a[1])) }));
+  }
+  drawGrid($("hour-grid"), $("hour-grid-axis"), cols, mode);
 }
 function showTip(e, html) { const tp = $("tip"); tp.innerHTML = html; tp.hidden = false; const x = Math.min(e.clientX + 14, window.innerWidth - tp.offsetWidth - 8); tp.style.left = x + "px"; tp.style.top = (e.clientY + 14) + "px"; }
 function hideTip() { $("tip").hidden = true; }
 
+const AVG_DIMS = [
+  { k: "year", label: "Year", get: d => String(d.year), rank: v => +v },
+  { k: "era", label: "Era", get: d => d.era, rank: v => { const i = D.eras.findIndex(e => e.name === v); return i < 0 ? 99 : i; } },
+  { k: "l1", label: "Day type L1", get: d => d.l1, rank: v => rankIn(L1_ORDER, v) },
+  { k: "l2", label: "Day type L2", get: d => d.l2, rank: v => rankIn(L2_ORDER, v) },
+  { k: "wd", label: "Weekday", get: d => WD[d.wd], rank: v => WD.indexOf(v) },
+];
+function renderAvgDay(tr) {
+  // L2 always nests inside L1, so picking L2 brings L1 along as the outer label.
+  const keys = new Set(S.avgDims); if (keys.has("l2")) keys.add("l1");
+  const dims = AVG_DIMS.filter(x => keys.has(x.k));
+  const groups = new Map();
+  for (const d of tr) {
+    const parts = dims.map(x => x.get(d)); const k = parts.join("\u0001");
+    if (!groups.has(k)) groups.set(k, { parts, n: 0, days: 0, c: new Array(D.cats.length).fill(0) });
+    const g = groups.get(k); g.days++; for (const c of d.h) if (c >= 0) { g.c[c]++; g.n++; }
+  }
+  const list = [...groups.values()].sort((a, b) => {
+    for (let i = 0; i < dims.length; i++) { const d = dims[i].rank(a.parts[i]) - dims[i].rank(b.parts[i]) || String(a.parts[i]).localeCompare(String(b.parts[i])); if (d) return d; }
+    return 0;
+  });
+  if (!list.length) return empty("hrs-avg", "No days match.");
+  clearEmpty("hrs-avg");
+  const horizontal = list.length > 14;
+  const join = p => p.join(" \u00b7 ");
+  // 2+ dimensions: the last one is the inner label, the rest the outer group (multicategory axis).
+  const cat = horizontal || dims.length < 2 ? list.map(g => dims.length ? join(g.parts) : "All days")
+    : [list.map(g => join(g.parts.slice(0, -1))), list.map(g => g.parts[g.parts.length - 1])];
+  const labels = list.map(g => dims.length ? join(g.parts) : "All days");
+  const traces = D.cats.map((c, ci) => {
+    const v = list.map(g => 24 * g.c[ci] / g.n);
+    if (v.every(x => x === 0)) return null;
+    return { type: "bar", orientation: horizontal ? "h" : "v", name: c.name, [horizontal ? "y" : "x"]: cat, [horizontal ? "x" : "y"]: v,
+      marker: { color: c.color, line: { color: css("--surface"), width: 1 } },
+      text: v.map(x => x >= 2 ? x.toFixed(1) : ""), textposition: "inside", insidetextanchor: "middle", textfont: { size: 11, color: inkOn(c.color) },
+      customdata: list.map((g, i) => [labels[i], g.days]),
+      hovertemplate: `%{customdata[0]}<br>${esc(c.name)}: %{${horizontal ? "x" : "y"}:.1f} hrs/day<br>(%{customdata[1]} days)<extra></extra>` };
+  }).filter(Boolean);
+  const valueAxis = { title: { text: "Hours per day" }, range: [0, 24], dtick: 4 };
+  plot("hrs-avg", traces, horizontal
+    ? { barmode: "stack", bargap: 0.25, xaxis: valueAxis, yaxis: { autorange: "reversed" }, margin: { l: 10 } }
+    : { barmode: "stack", bargap: 0.3, yaxis: valueAxis, xaxis: { tickangle: list.length > 8 ? -40 : 0 } },
+    horizontal ? 120 + list.length * 24 : (narrow() ? 520 : 460));
+}
+
 function renderHours() {
   drawEveryHour();
+  drawHourGroups();
   const tr = trackedInRange();
   if (!tr.length) { for (const id of ["hrs-total", "hrs-avg", "hrs-ts"]) empty(id, "No tracked hours in this range."); return; }
   for (const id of ["hrs-total", "hrs-avg", "hrs-ts"]) clearEmpty(id);
@@ -751,26 +1063,8 @@ function renderHours() {
     marker: { color: order.map(e => D.cats[e[0]].color) }, customdata: order.map(e => (e[1] / tr.length).toFixed(1)),
     hovertemplate: "%{y}: %{x:,} hours (%{customdata} per day)<extra></extra>" }], { showlegend: false, xaxis: { title: { text: "Hours" } }, margin: { l: 10 } }, 90 + order.length * 24);
 
-  // average day by split
-  const split = $("avg-split").value;
-  const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const keyOf = d => split === "all" ? "All days" : split === "year" ? String(d.year) : split === "wd" ? WD[(new Date(t(d.date)).getUTCDay() + 6) % 7] : d[split];
-  const groups = new Map();
-  for (const d of tr) { const k = keyOf(d); if (k == null) continue; if (!groups.has(k)) groups.set(k, { n: 0, days: 0, c: new Array(D.cats.length).fill(0) }); const g = groups.get(k); g.days++; for (const c of d.h) if (c >= 0) { g.c[c]++; g.n++; } }
-  if (!groups.size) empty("hrs-avg", "No days in this range have that field filled in.");
-  else {
-    const ORDER = ["Workday", "Work", "School", "Weekend", "Off", "Holiday", "Vacation", ...WD];
-    const keys = [...groups.keys()].sort((a, b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || String(a).localeCompare(String(b)); });
-    const traces = D.cats.map((cat, ci) => {
-      const y = keys.map(k => { const g = groups.get(k); return 24 * g.c[ci] / g.n; });
-      if (y.every(v => v === 0)) return null;
-      return { type: "bar", name: cat.name, x: keys, y, marker: { color: cat.color, line: { color: css("--surface"), width: 1 } },
-        text: y.map(v => v >= 2 ? v.toFixed(1) : ""), textposition: "inside", insidetextanchor: "middle", textfont: { size: 11, color: inkOn(cat.color) },
-        customdata: keys.map(k => groups.get(k).days), hovertemplate: `%{x}<br>${esc(cat.name)}: %{y:.1f} hrs/day<br>(%{customdata} days)<extra></extra>` };
-    }).filter(Boolean);
-    clearEmpty("hrs-avg");
-    plot("hrs-avg", traces, { barmode: "stack", bargap: 0.3, yaxis: { title: { text: "Hours per day" }, range: [0, 24], dtick: 4 } }, narrow() ? 520 : 440);
-  }
+  // average day, grouped by any combination of dimensions
+  renderAvgDay(tr);
 
   // over time
   const unit = segValue("ts-unit"), type = segValue("ts-type");
@@ -849,7 +1143,7 @@ function louvain(n, edges, gamma) {
 let netCache = null, network = null;
 function buildNet() {
   if (netCache) return netCache;
-  const ex = new Set(pickers.netEx.get().map(n => D.people.indexOf(n)));
+  const ex = new Set(pickers.netEx.people().map(n => D.people.indexOf(n)));
   const metric = $("net-metric").value, gamma = +$("net-res").value;
   const stats = new Map();
   for (const d of days) for (const p of d.p) {
@@ -1040,7 +1334,7 @@ function renderCompanions(net) {
   sel.innerHTML = counts.slice(0, 400).map(([p, c]) => `<option value="${p}">${esc(D.people[p])} (${c})</option>`).join("");
   sel.value = counts.some(([p]) => String(p) === prev) ? prev : String(counts[0][0]);
   const who = +sel.value, name = D.people[who];
-  const ex = new Set(pickers.netEx.get().filter(n => n !== name).map(n => D.people.indexOf(n)));
+  const ex = new Set(pickers.netEx.people().filter(n => n !== name).map(n => D.people.indexOf(n)));
   const theirs = days.filter(d => d.p.includes(who));
   const tally = new Map(); let alone = 0;
   for (const d of theirs) { const others = d.p.filter(p => p !== who && !ex.has(p)); if (!others.length) alone++; for (const p of others) tally.set(p, (tally.get(p) || 0) + 1); }
